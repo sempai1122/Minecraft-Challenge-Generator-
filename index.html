@@ -1,0 +1,3093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minecraft Challenge Generator</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap" rel="stylesheet">
+<style>
+/* ===== CSS VARIABLES ===== */
+:root {
+  --mc-green: #5a9e2f;
+  --mc-green-light: #7dc145;
+  --mc-green-dark: #3a6b1a;
+  --mc-dirt: #866043;
+  --mc-stone: #7d7d7d;
+  --mc-dark: #0a0a0a;
+  --mc-darker: #050505;
+  --mc-redstone: #ff2200;
+  --mc-redstone-glow: rgba(255,34,0,0.6);
+  --mc-gold: #ffaa00;
+  --mc-diamond: #4af0f0;
+  --mc-enchant: #7700ff;
+  --mc-netherite: #3d2d2d;
+  --mc-xp: #7cfc00;
+  --mc-xp-dark: #3a8000;
+  --mc-border: #555555;
+  --mc-panel: rgba(10,10,10,0.92);
+  --mc-panel-light: rgba(30,30,30,0.95);
+  --pixel-font: 'Press Start 2P', monospace;
+  --vt-font: 'VT323', monospace;
+  --shake-anim: shake 0.4s ease;
+}
+
+/* ===== RESET ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--pixel-font);
+  background: var(--mc-darker);
+  color: #fff;
+  overflow-x: hidden;
+  min-height: 100vh;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='%235a9e2f' rx='2'/%3E%3C/svg%3E") 8 8, crosshair;
+}
+
+/* ===== LOADING SCREEN ===== */
+#loading-screen {
+  position: fixed; inset: 0; z-index: 9999;
+  background: #000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 24px;
+  transition: opacity 0.8s ease;
+}
+#loading-screen.fade-out { opacity: 0; pointer-events: none; }
+.loading-logo {
+  font-family: var(--pixel-font);
+  font-size: clamp(18px, 4vw, 36px);
+  color: var(--mc-green-light);
+  text-shadow: 3px 3px 0 var(--mc-green-dark), 0 0 30px var(--mc-green);
+  animation: pulse-green 1s infinite;
+  text-align: center;
+}
+.loading-bar-wrap {
+  width: min(400px, 80vw);
+  height: 20px;
+  border: 3px solid var(--mc-border);
+  background: #111;
+  image-rendering: pixelated;
+  position: relative;
+  box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+}
+.loading-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--mc-green-dark), var(--mc-green-light), var(--mc-xp));
+  width: 0%;
+  transition: width 0.1s linear;
+  position: relative;
+  overflow: hidden;
+}
+.loading-bar-fill::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0, transparent 8px, rgba(255,255,255,0.1) 8px, rgba(255,255,255,0.1) 10px);
+}
+.loading-text {
+  font-family: var(--vt-font);
+  font-size: 22px;
+  color: #aaa;
+  letter-spacing: 2px;
+}
+
+/* ===== BACKGROUND ===== */
+#bg-canvas {
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;
+}
+
+/* ===== REDSTONE LINES ===== */
+.redstone-line {
+  position: fixed;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mc-redstone), transparent);
+  box-shadow: 0 0 8px var(--mc-redstone-glow);
+  z-index: 1;
+  animation: redstone-pulse 2s infinite;
+  pointer-events: none;
+}
+
+/* ===== MAIN LAYOUT ===== */
+#app {
+  position: relative; z-index: 2;
+  min-height: 100vh;
+  display: flex; flex-direction: column;
+}
+
+/* ===== HEADER / NAV ===== */
+.mc-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 24px;
+  background: rgba(0,0,0,0.85);
+  border-bottom: 3px solid var(--mc-border);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.8), 0 0 40px rgba(90,158,47,0.1);
+  position: sticky; top: 0; z-index: 100;
+  flex-wrap: wrap; gap: 8px;
+}
+.nav-logo {
+  font-size: clamp(9px, 2vw, 14px);
+  color: var(--mc-green-light);
+  text-shadow: 2px 2px 0 var(--mc-green-dark);
+  letter-spacing: 1px;
+}
+.nav-logo span { color: var(--mc-gold); }
+.nav-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mc-btn-sm {
+  font-family: var(--pixel-font);
+  font-size: 7px;
+  padding: 6px 10px;
+  background: var(--mc-stone);
+  border: none;
+  border-bottom: 3px solid #333;
+  color: #fff;
+  cursor: pointer;
+  image-rendering: pixelated;
+  transition: all 0.1s;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.mc-btn-sm:hover { background: #999; transform: translateY(-1px); }
+.mc-btn-sm:active { transform: translateY(2px); border-bottom-width: 1px; }
+.mc-btn-sm.active { background: var(--mc-green); border-bottom-color: var(--mc-green-dark); }
+
+/* ===== XP BAR ===== */
+.xp-bar-section {
+  background: rgba(0,0,0,0.7);
+  padding: 6px 24px;
+  border-bottom: 2px solid #222;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.xp-label {
+  font-size: 7px;
+  color: var(--mc-xp);
+  text-shadow: 0 0 8px var(--mc-xp);
+  white-space: nowrap;
+}
+.xp-bar-wrap {
+  flex: 1; min-width: 100px;
+  height: 12px;
+  background: #1a1a1a;
+  border: 2px solid #333;
+  position: relative;
+  overflow: hidden;
+}
+.xp-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--mc-xp-dark), var(--mc-xp));
+  box-shadow: 0 0 8px var(--mc-xp);
+  transition: width 0.6s cubic-bezier(0.34,1.56,0.64,1);
+  width: 0%;
+}
+.xp-stats {
+  display: flex; gap: 16px; font-size: 7px; color: #aaa; flex-wrap: wrap;
+}
+.xp-stats span { color: #fff; }
+.streak-fire { color: #ff6600; text-shadow: 0 0 8px #ff6600; }
+
+/* ===== HERO ===== */
+.hero {
+  text-align: center;
+  padding: clamp(40px, 8vw, 100px) 20px clamp(30px, 5vw, 60px);
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(90,158,47,0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+.splash-text {
+  font-family: var(--vt-font);
+  font-size: clamp(14px, 2.5vw, 20px);
+  color: var(--mc-gold);
+  text-shadow: 0 0 10px var(--mc-gold);
+  margin-bottom: 16px;
+  animation: bounce-slight 2s ease-in-out infinite;
+  display: block;
+}
+.hero-title {
+  font-size: clamp(22px, 5vw, 56px);
+  color: #fff;
+  text-shadow: 4px 4px 0 #000, 6px 6px 0 rgba(0,0,0,0.5), 0 0 60px rgba(90,158,47,0.5);
+  line-height: 1.3;
+  letter-spacing: 2px;
+  margin-bottom: 20px;
+  position: relative;
+}
+.hero-title .green { color: var(--mc-green-light); text-shadow: 4px 4px 0 var(--mc-green-dark), 0 0 30px var(--mc-green); }
+.hero-subtitle {
+  font-family: var(--vt-font);
+  font-size: clamp(18px, 3vw, 28px);
+  color: #aaa;
+  margin-bottom: 40px;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+  line-height: 1.4;
+}
+
+/* ===== MAIN GENERATE BUTTON ===== */
+.btn-generate-wrap {
+  display: flex; justify-content: center; margin-bottom: 20px;
+}
+.btn-generate {
+  font-family: var(--pixel-font);
+  font-size: clamp(11px, 2vw, 16px);
+  padding: clamp(14px, 2.5vw, 22px) clamp(28px, 5vw, 60px);
+  background: linear-gradient(180deg, #6dbf3d 0%, var(--mc-green) 40%, var(--mc-green-dark) 100%);
+  color: #fff;
+  border: none;
+  border-top: 3px solid #9de86a;
+  border-bottom: 5px solid #2a5010;
+  border-left: 3px solid #4a8a20;
+  border-right: 3px solid #4a8a20;
+  cursor: pointer;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.7);
+  box-shadow: 0 0 0 3px #222, 0 0 30px rgba(90,158,47,0.4);
+  transition: all 0.1s;
+  position: relative;
+  overflow: hidden;
+  image-rendering: pixelated;
+  letter-spacing: 1px;
+}
+.btn-generate::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.15) 0%, transparent 50%);
+}
+.btn-generate::after {
+  content: '';
+  position: absolute; top: 0; left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  transition: left 0.4s ease;
+}
+.btn-generate:hover {
+  background: linear-gradient(180deg, #80d050 0%, #6dbf3d 40%, var(--mc-green) 100%);
+  box-shadow: 0 0 0 3px #222, 0 0 50px rgba(90,158,47,0.7), 0 0 80px rgba(90,158,47,0.3);
+  transform: translateY(-2px);
+}
+.btn-generate:hover::after { left: 140%; }
+.btn-generate:active {
+  transform: translateY(3px);
+  border-bottom-width: 2px;
+  box-shadow: 0 0 0 3px #222, 0 0 20px rgba(90,158,47,0.4);
+}
+.btn-generate.generating {
+  animation: btn-pulse 0.3s infinite;
+  pointer-events: none;
+}
+
+/* ===== CHALLENGE CARD ===== */
+.challenge-output {
+  max-width: 700px;
+  margin: 0 auto 40px;
+  padding: 0 20px;
+  min-height: 200px;
+  display: flex; align-items: center; justify-content: center;
+}
+.challenge-card {
+  width: 100%;
+  background: var(--mc-panel);
+  border: 3px solid var(--mc-border);
+  padding: 28px;
+  position: relative;
+  overflow: hidden;
+  display: none;
+  opacity: 0;
+  transform: scale(0.9) translateY(20px);
+  transition: all 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  image-rendering: pixelated;
+}
+.challenge-card.visible {
+  display: block;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+.challenge-card.glow-common { box-shadow: 0 0 20px rgba(255,255,255,0.2), inset 0 0 40px rgba(255,255,255,0.03); border-color: #888; }
+.challenge-card.glow-rare { box-shadow: 0 0 30px rgba(74,240,240,0.4), inset 0 0 40px rgba(74,240,240,0.05); border-color: var(--mc-diamond); animation: diamond-glow 2s infinite; }
+.challenge-card.glow-epic { box-shadow: 0 0 30px rgba(119,0,255,0.5), inset 0 0 40px rgba(119,0,255,0.08); border-color: var(--mc-enchant); animation: enchant-glow 1.5s infinite; }
+.challenge-card.glow-legendary { box-shadow: 0 0 40px rgba(255,170,0,0.6), inset 0 0 40px rgba(255,170,0,0.08); border-color: var(--mc-gold); animation: gold-glow 1s infinite; }
+.challenge-card.glow-impossible { box-shadow: 0 0 50px rgba(255,34,0,0.6), inset 0 0 40px rgba(255,34,0,0.1); border-color: var(--mc-redstone); animation: redstone-flicker 0.5s infinite; }
+
+.card-corner {
+  position: absolute;
+  width: 12px; height: 12px;
+  border-color: inherit; border-style: solid;
+}
+.card-corner.tl { top: 4px; left: 4px; border-width: 2px 0 0 2px; }
+.card-corner.tr { top: 4px; right: 4px; border-width: 2px 2px 0 0; }
+.card-corner.bl { bottom: 4px; left: 4px; border-width: 0 0 2px 2px; }
+.card-corner.br { bottom: 4px; right: 4px; border-width: 0 2px 2px 0; }
+
+.card-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px; flex-wrap: wrap; gap: 8px;
+}
+.card-category {
+  font-size: 8px;
+  padding: 5px 10px;
+  background: rgba(255,255,255,0.1);
+  border: 2px solid currentColor;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.cat-hardcore { color: var(--mc-redstone); border-color: var(--mc-redstone); }
+.cat-survival { color: var(--mc-green-light); border-color: var(--mc-green-light); }
+.cat-funny { color: var(--mc-gold); border-color: var(--mc-gold); }
+.cat-cursed { color: #aa00ff; border-color: #aa00ff; }
+.cat-pvp { color: #ff6600; border-color: #ff6600; }
+.cat-builder { color: #00aaff; border-color: #00aaff; }
+.cat-impossible { color: var(--mc-redstone); border-color: var(--mc-redstone); text-shadow: 0 0 8px var(--mc-redstone); }
+.cat-youtuber { color: #ff0000; border-color: #ff0000; }
+
+.card-rarity {
+  font-size: 7px;
+  padding: 4px 8px;
+  border: 2px solid currentColor;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.rarity-common { color: #aaa; }
+.rarity-rare { color: var(--mc-diamond); }
+.rarity-epic { color: var(--mc-enchant); }
+.rarity-legendary { color: var(--mc-gold); text-shadow: 0 0 8px var(--mc-gold); }
+.rarity-impossible { color: var(--mc-redstone); text-shadow: 0 0 8px var(--mc-redstone); }
+
+.challenge-text-wrap {
+  margin: 20px 0;
+  min-height: 60px;
+  display: flex; align-items: center;
+}
+.challenge-text {
+  font-size: clamp(13px, 2.5vw, 20px);
+  line-height: 1.6;
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.8);
+}
+.challenge-text .cursor {
+  display: inline-block;
+  width: 3px; height: 1.2em;
+  background: #fff;
+  margin-left: 3px;
+  vertical-align: middle;
+  animation: blink 0.7s infinite;
+}
+
+.card-meta {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px; margin-top: 20px; padding-top: 16px;
+  border-top: 2px solid rgba(255,255,255,0.1);
+}
+.meta-item { text-align: center; }
+.meta-label { font-size: 6px; color: #888; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 1px; }
+.meta-value { font-size: 9px; color: #fff; }
+.meta-value.xp-val { color: var(--mc-xp); text-shadow: 0 0 6px var(--mc-xp); }
+.meta-value.diff-easy { color: #00ff88; }
+.meta-value.diff-medium { color: var(--mc-gold); }
+.meta-value.diff-hard { color: #ff6600; }
+.meta-value.diff-extreme { color: var(--mc-redstone); text-shadow: 0 0 6px var(--mc-redstone); }
+.meta-value.diff-impossible { color: #ff0000; text-shadow: 0 0 10px #ff0000; animation: flicker-red 0.4s infinite; }
+
+.card-punishment {
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: rgba(255,34,0,0.08);
+  border-left: 3px solid var(--mc-redstone);
+  font-size: 8px;
+  color: #ff8888;
+  line-height: 1.6;
+}
+.card-punishment .label { color: var(--mc-redstone); display: block; margin-bottom: 4px; }
+
+.card-actions { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
+.mc-btn { 
+  font-family: var(--pixel-font); font-size: 7px;
+  padding: 8px 14px;
+  border: none; cursor: pointer;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  transition: all 0.1s; position: relative;
+  image-rendering: pixelated;
+}
+.mc-btn-green {
+  background: linear-gradient(180deg, #6dbf3d, var(--mc-green), var(--mc-green-dark));
+  color: #fff; border-top: 2px solid #9de86a;
+  border-bottom: 3px solid #2a5010;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.6);
+  box-shadow: 0 0 10px rgba(90,158,47,0.3);
+}
+.mc-btn-green:hover { filter: brightness(1.2); transform: translateY(-1px); }
+.mc-btn-green:active { transform: translateY(2px); border-bottom-width: 1px; }
+.mc-btn-gray { background: var(--mc-stone); color: #fff; border-bottom: 3px solid #333; }
+.mc-btn-gray:hover { background: #999; transform: translateY(-1px); }
+.mc-btn-red { background: #8b0000; color: #fff; border-top: 2px solid #cc0000; border-bottom: 3px solid #400000; }
+.mc-btn-red:hover { background: #aa0000; transform: translateY(-1px); }
+
+/* ===== ENCHANT SHIMMER ===== */
+.enchant-shimmer {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+}
+.enchant-shimmer::before {
+  content: '';
+  position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0,
+    transparent 10px,
+    rgba(119,0,255,0.03) 10px,
+    rgba(119,0,255,0.03) 20px
+  );
+  animation: shimmer-move 4s linear infinite;
+}
+
+/* ===== WHEEL SECTION ===== */
+.section {
+  max-width: 900px;
+  margin: 0 auto 60px;
+  padding: 0 20px;
+}
+.section-title {
+  font-size: clamp(11px, 2vw, 16px);
+  color: var(--mc-gold);
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.8), 0 0 20px var(--mc-gold);
+  margin-bottom: 6px;
+  text-align: center;
+}
+.section-divider {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 24px;
+}
+.section-divider::before, .section-divider::after {
+  content: ''; flex: 1; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mc-border), transparent);
+}
+.section-divider span { font-family: var(--vt-font); font-size: 18px; color: #555; }
+
+.wheel-container {
+  display: flex; flex-direction: column; align-items: center; gap: 24px;
+}
+.wheel-wrap {
+  position: relative; width: min(340px, 85vw); height: min(340px, 85vw);
+}
+#challenge-wheel {
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  border: 6px solid #444;
+  box-shadow: 0 0 30px rgba(0,0,0,0.8), 0 0 0 3px #222;
+  position: relative;
+  transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 1.0);
+  cursor: pointer;
+}
+.wheel-pointer {
+  position: absolute; top: -18px; left: 50%;
+  transform: translateX(-50%);
+  width: 0; height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 28px solid var(--mc-gold);
+  filter: drop-shadow(0 0 8px var(--mc-gold));
+  z-index: 10;
+}
+.wheel-center {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.wheel-center-dot {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #222; border: 4px solid #555;
+  z-index: 10; position: relative;
+}
+.wheel-result {
+  font-size: clamp(11px, 2vw, 14px);
+  text-align: center;
+  min-height: 40px;
+  color: var(--mc-gold);
+  text-shadow: 0 0 10px var(--mc-gold);
+  transition: all 0.3s;
+}
+.btn-spin {
+  font-family: var(--pixel-font); font-size: 10px;
+  padding: 14px 32px;
+  background: linear-gradient(180deg, #ffcc00, #ff9900, #cc6600);
+  border: none; border-top: 2px solid #ffee88; border-bottom: 4px solid #883300;
+  color: #000; cursor: pointer;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.4);
+  box-shadow: 0 0 20px rgba(255,170,0,0.4);
+  transition: all 0.1s; image-rendering: pixelated;
+  letter-spacing: 1px;
+}
+.btn-spin:hover { filter: brightness(1.15); transform: translateY(-2px); box-shadow: 0 0 35px rgba(255,170,0,0.6); }
+.btn-spin:active { transform: translateY(3px); border-bottom-width: 1px; }
+.btn-spin:disabled { opacity: 0.5; pointer-events: none; }
+
+/* ===== DAILY CHALLENGE ===== */
+.daily-wrap {
+  background: var(--mc-panel);
+  border: 3px solid var(--mc-gold);
+  box-shadow: 0 0 25px rgba(255,170,0,0.2), inset 0 0 30px rgba(255,170,0,0.03);
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.daily-wrap::before {
+  content: '⭐ DAILY CHALLENGE ⭐';
+  position: absolute; top: 0; left: 0; right: 0;
+  text-align: center;
+  font-size: 7px;
+  background: var(--mc-gold);
+  color: #000; padding: 4px;
+  letter-spacing: 2px;
+}
+.daily-body { margin-top: 20px; }
+.daily-challenge-text {
+  font-family: var(--vt-font);
+  font-size: clamp(20px, 3vw, 28px);
+  color: #fff; margin: 12px 0;
+  line-height: 1.4;
+}
+.daily-timer {
+  font-size: 8px; color: #888;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.timer-val {
+  font-family: var(--vt-font);
+  font-size: 20px;
+  color: var(--mc-redstone);
+  text-shadow: 0 0 8px var(--mc-redstone);
+}
+.daily-complete-btn {
+  margin-top: 16px;
+  font-family: var(--pixel-font); font-size: 8px;
+  padding: 10px 20px;
+  background: linear-gradient(180deg, #6dbf3d, var(--mc-green), var(--mc-green-dark));
+  border: none; border-top: 2px solid #9de86a; border-bottom: 3px solid #2a5010;
+  color: #fff; cursor: pointer;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.6);
+  transition: all 0.1s; image-rendering: pixelated;
+}
+.daily-complete-btn:hover { filter: brightness(1.2); transform: translateY(-1px); }
+.daily-complete-btn:active { transform: translateY(2px); border-bottom-width: 1px; }
+.daily-complete-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+/* ===== HISTORY ===== */
+.history-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px; flex-wrap: wrap; gap: 8px;
+}
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  max-height: 500px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.history-grid::-webkit-scrollbar { width: 6px; }
+.history-grid::-webkit-scrollbar-track { background: #111; }
+.history-grid::-webkit-scrollbar-thumb { background: var(--mc-green); }
+.history-card {
+  background: rgba(20,20,20,0.9);
+  border: 2px solid #333;
+  padding: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+.history-card:hover { border-color: var(--mc-green); box-shadow: 0 0 15px rgba(90,158,47,0.3); transform: translateY(-2px); }
+.history-card-text {
+  font-family: var(--vt-font);
+  font-size: 18px; color: #ddd;
+  margin: 6px 0;
+  line-height: 1.3;
+}
+.history-meta { font-size: 6px; color: #666; }
+.history-empty { text-align: center; font-size: 9px; color: #444; padding: 40px; }
+
+/* ===== LEVELING SECTION ===== */
+.level-panel {
+  background: var(--mc-panel);
+  border: 3px solid var(--mc-border);
+  padding: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 20px;
+}
+.stat-block {
+  text-align: center;
+  background: rgba(255,255,255,0.03);
+  border: 2px solid #333;
+  padding: 16px 12px;
+  transition: all 0.2s;
+}
+.stat-block:hover { border-color: var(--mc-green); }
+.stat-icon { font-size: 28px; margin-bottom: 8px; display: block; }
+.stat-label { font-size: 6px; color: #888; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; }
+.stat-val { font-size: 18px; color: #fff; font-family: var(--vt-font); }
+
+/* ===== ACHIEVEMENT POPUP ===== */
+#achievement-popup {
+  position: fixed; bottom: 30px; right: 30px; z-index: 1000;
+  background: rgba(0,0,0,0.95);
+  border: 3px solid var(--mc-gold);
+  box-shadow: 0 0 30px rgba(255,170,0,0.4);
+  padding: 16px 20px;
+  min-width: 260px;
+  transform: translateX(140%);
+  transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  display: flex; gap: 12px; align-items: center;
+  max-width: 90vw;
+}
+#achievement-popup.show { transform: translateX(0); }
+.ach-icon { font-size: 32px; flex-shrink: 0; }
+.ach-title { font-size: 7px; color: var(--mc-gold); margin-bottom: 4px; }
+.ach-text { font-family: var(--vt-font); font-size: 16px; color: #fff; line-height: 1.3; }
+
+/* ===== SPLASH TEXTS ===== */
+.floating-splashes {
+  position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden;
+}
+.splash-item {
+  position: absolute;
+  font-family: var(--vt-font);
+  font-size: clamp(12px, 2vw, 18px);
+  color: rgba(255,170,0,0.15);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: float-splash linear infinite;
+}
+
+/* ===== FOOTER ===== */
+footer {
+  margin-top: auto;
+  text-align: center;
+  padding: 20px;
+  border-top: 2px solid #222;
+  font-family: var(--vt-font);
+  font-size: 16px;
+  color: #333;
+}
+footer span { color: var(--mc-green); }
+
+/* ===== ANIMATIONS ===== */
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  10% { transform: translateX(-6px) rotate(-0.5deg); }
+  20% { transform: translateX(6px) rotate(0.5deg); }
+  30% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  50% { transform: translateX(-3px); }
+  60% { transform: translateX(3px); }
+  70% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+@keyframes pulse-green {
+  0%,100% { text-shadow: 3px 3px 0 var(--mc-green-dark), 0 0 30px var(--mc-green); }
+  50% { text-shadow: 3px 3px 0 var(--mc-green-dark), 0 0 60px var(--mc-green-light); }
+}
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes bounce-slight {
+  0%,100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+@keyframes diamond-glow {
+  0%,100% { box-shadow: 0 0 30px rgba(74,240,240,0.4), inset 0 0 40px rgba(74,240,240,0.05); }
+  50% { box-shadow: 0 0 50px rgba(74,240,240,0.7), inset 0 0 60px rgba(74,240,240,0.1); }
+}
+@keyframes enchant-glow {
+  0%,100% { box-shadow: 0 0 30px rgba(119,0,255,0.5), inset 0 0 40px rgba(119,0,255,0.08); }
+  50% { box-shadow: 0 0 60px rgba(119,0,255,0.8), inset 0 0 60px rgba(119,0,255,0.12); }
+}
+@keyframes gold-glow {
+  0%,100% { box-shadow: 0 0 40px rgba(255,170,0,0.6), inset 0 0 40px rgba(255,170,0,0.08); }
+  50% { box-shadow: 0 0 70px rgba(255,170,0,0.9), inset 0 0 60px rgba(255,170,0,0.12); }
+}
+@keyframes redstone-flicker {
+  0% { box-shadow: 0 0 50px rgba(255,34,0,0.6); }
+  25% { box-shadow: 0 0 30px rgba(255,34,0,0.3); }
+  50% { box-shadow: 0 0 60px rgba(255,34,0,0.8); }
+  75% { box-shadow: 0 0 20px rgba(255,34,0,0.2); }
+  100% { box-shadow: 0 0 50px rgba(255,34,0,0.6); }
+}
+@keyframes redstone-pulse {
+  0%,100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+@keyframes shimmer-move {
+  0% { transform: translateX(-50%) translateY(-50%) rotate(0deg); }
+  100% { transform: translateX(-50%) translateY(-50%) rotate(360deg); }
+}
+@keyframes flicker-red {
+  0%,100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+@keyframes btn-pulse {
+  0%,100% { box-shadow: 0 0 0 3px #222, 0 0 30px rgba(90,158,47,0.4); }
+  50% { box-shadow: 0 0 0 3px #222, 0 0 60px rgba(90,158,47,0.8); }
+}
+@keyframes float-splash {
+  0% { transform: translateY(110vh); opacity: 0; }
+  5% { opacity: 1; }
+  95% { opacity: 1; }
+  100% { transform: translateY(-10vh); opacity: 0; }
+}
+@keyframes particle-float {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(-80px) rotate(360deg); opacity: 0; }
+}
+@keyframes card-appear {
+  0% { transform: scale(0.8) translateY(30px); opacity: 0; filter: brightness(3); }
+  60% { transform: scale(1.03) translateY(-5px); }
+  100% { transform: scale(1) translateY(0); opacity: 1; filter: brightness(1); }
+}
+@keyframes xp-flash {
+  0% { background: #fff; }
+  100% { background: linear-gradient(90deg, var(--mc-xp-dark), var(--mc-xp)); }
+}
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 600px) {
+  .nav-logo { font-size: 8px; }
+  .xp-stats { font-size: 6px; }
+  .card-meta { grid-template-columns: repeat(2, 1fr); }
+  .level-panel { grid-template-columns: repeat(2, 1fr); }
+  #achievement-popup { bottom: 10px; right: 10px; left: 10px; min-width: unset; }
+  .history-grid { grid-template-columns: 1fr; }
+  .mc-nav { padding: 8px 12px; }
+}
+
+/* ===== BLOCK BREAK PARTICLES ===== */
+.block-particle {
+  position: fixed;
+  width: 8px; height: 8px;
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 9998;
+  animation: particle-float 0.8s ease-out forwards;
+}
+
+/* ===== CREEPER BG PATTERN ===== */
+.creeper-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image: 
+    radial-gradient(ellipse at 10% 20%, rgba(0,80,0,0.06) 0%, transparent 50%),
+    radial-gradient(ellipse at 90% 80%, rgba(255,34,0,0.04) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 50%, rgba(119,0,255,0.03) 0%, transparent 70%);
+}
+
+/* Nether ambient glow */
+.nether-glow {
+  position: fixed; bottom: 0; left: 0; right: 0; height: 150px;
+  background: linear-gradient(to top, rgba(255,34,0,0.04), transparent);
+  pointer-events: none; z-index: 0;
+}
+
+/* Command block grid */
+.cmd-grid-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* ===== LEADERBOARD & ADMIN STYLES ===== */
+/* Rank tier colors */
+:root {
+  --rank-dirt: #866043;
+  --rank-stone: #9e9e9e;
+  --rank-iron: #c8c8c8;
+  --rank-diamond: #4af0f0;
+  --rank-netherite: #8b6b8b;
+  --rank-ender: #7700ff;
+  --rank-warden: #00ff88;
+  --admin-bg: #0a0a0a;
+  --cmd-orange: #e07030;
+  --cmd-orange-dark: #8b4010;
+}
+
+/* Nav button for leaderboard */
+.mc-btn-sm.lb-btn { background: var(--mc-diamond); color: #000; border-bottom-color: #0a8080; }
+.mc-btn-sm.lb-btn:hover { background: #6af8f8; }
+.mc-btn-sm.admin-btn { background: var(--cmd-orange); color: #fff; border-bottom-color: var(--cmd-orange-dark); }
+.mc-btn-sm.admin-btn:hover { background: #f08040; }
+
+/* ===== LEADERBOARD SECTION ===== */
+#leaderboard-section {
+  max-width: 1100px;
+  margin: 0 auto 60px;
+  padding: 0 20px;
+}
+.lb-header-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; flex-wrap: wrap; gap: 10px;
+}
+.lb-live-badge {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 7px; color: #00ff88;
+  background: rgba(0,255,136,0.1); border: 1px solid #00ff88;
+  padding: 4px 10px;
+}
+.lb-live-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #00ff88; box-shadow: 0 0 6px #00ff88;
+  animation: live-pulse 1s infinite;
+}
+@keyframes live-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.4)} }
+
+.lb-controls {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px;
+}
+.lb-sort-btn {
+  font-family: var(--pixel-font); font-size: 6px;
+  padding: 5px 10px; background: #222; border: 2px solid #444;
+  color: #888; cursor: pointer; transition: all 0.15s;
+}
+.lb-sort-btn:hover { border-color: var(--mc-diamond); color: var(--mc-diamond); }
+.lb-sort-btn.active { background: rgba(74,240,240,0.15); border-color: var(--mc-diamond); color: var(--mc-diamond); }
+
+.lb-grid {
+  display: flex; flex-direction: column; gap: 12px;
+}
+.lb-loading {
+  text-align: center; padding: 60px 20px;
+  font-family: var(--vt-font); font-size: 22px; color: #555;
+}
+.lb-loading-spinner {
+  width: 40px; height: 40px; border: 3px solid #333;
+  border-top-color: var(--mc-diamond); border-radius: 50%;
+  animation: spin 0.8s linear infinite; margin: 0 auto 16px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.lb-empty {
+  text-align: center; padding: 60px; color: #444;
+  font-size: 9px; border: 2px dashed #333;
+}
+
+/* ===== CREATOR CARD ===== */
+.creator-card {
+  background: rgba(15,15,15,0.95);
+  border: 2px solid #333;
+  padding: 16px 20px;
+  display: grid;
+  grid-template-columns: 48px 40px 1fr auto;
+  gap: 14px; align-items: center;
+  transition: all 0.25s;
+  position: relative; overflow: hidden;
+}
+.creator-card::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.02) 50%, transparent 100%);
+  transform: translateX(-100%); transition: transform 0.5s;
+}
+.creator-card:hover::before { transform: translateX(100%); }
+.creator-card:hover { border-color: #555; transform: translateX(4px); }
+
+/* TOP 3 glow effects */
+.creator-card.rank-1 {
+  border-color: var(--mc-gold);
+  box-shadow: 0 0 20px rgba(255,170,0,0.3), inset 0 0 30px rgba(255,170,0,0.03);
+  animation: gold-pulse-card 2s infinite;
+}
+.creator-card.rank-2 {
+  border-color: #c0c0c0;
+  box-shadow: 0 0 15px rgba(192,192,192,0.25);
+}
+.creator-card.rank-3 {
+  border-color: #cd7f32;
+  box-shadow: 0 0 12px rgba(205,127,50,0.2);
+}
+@keyframes gold-pulse-card {
+  0%,100% { box-shadow: 0 0 20px rgba(255,170,0,0.3), inset 0 0 30px rgba(255,170,0,0.03); }
+  50% { box-shadow: 0 0 40px rgba(255,170,0,0.5), inset 0 0 50px rgba(255,170,0,0.06); }
+}
+
+.creator-rank-num {
+  font-size: clamp(16px,3vw,24px); color: #555;
+  font-family: var(--vt-font); text-align: center; font-weight: bold;
+}
+.creator-rank-num.top1 { color: var(--mc-gold); text-shadow: 0 0 10px var(--mc-gold); font-size: 28px; }
+.creator-rank-num.top2 { color: #c0c0c0; text-shadow: 0 0 8px #c0c0c0; }
+.creator-rank-num.top3 { color: #cd7f32; text-shadow: 0 0 8px #cd7f32; }
+
+.creator-avatar-wrap {
+  position: relative; width: 40px; height: 40px;
+}
+.creator-avatar {
+  width: 40px; height: 40px; border-radius: 3px;
+  object-fit: cover; image-rendering: pixelated;
+  border: 2px solid #444;
+  background: #1a1a1a;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+}
+.creator-avatar img {
+  width: 100%; height: 100%; object-fit: cover; border-radius: 2px;
+}
+.online-dot {
+  position: absolute; bottom: -2px; right: -2px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #00ff88; border: 2px solid #0a0a0a;
+  box-shadow: 0 0 5px #00ff88;
+  animation: live-pulse 2s infinite;
+}
+
+.creator-info { min-width: 0; }
+.creator-name-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.creator-name {
+  font-size: clamp(9px,1.8vw,13px); color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.crown-icon { font-size: 14px; animation: bounce-slight 1.5s infinite; }
+.rank-badge {
+  font-size: 6px; padding: 2px 7px;
+  border: 1px solid currentColor; text-transform: uppercase;
+  white-space: nowrap;
+}
+.rank-Dirt { color: var(--rank-dirt); }
+.rank-Stone { color: var(--rank-stone); }
+.rank-Iron { color: var(--rank-iron); }
+.rank-Diamond { color: var(--rank-diamond); text-shadow: 0 0 6px var(--rank-diamond); }
+.rank-Netherite { color: var(--rank-netherite); text-shadow: 0 0 6px var(--rank-netherite); }
+.rank-Ender { color: var(--rank-ender); text-shadow: 0 0 8px var(--rank-ender); animation: enchant-glow-text 1.5s infinite; }
+.rank-Warden { color: var(--rank-warden); text-shadow: 0 0 10px var(--rank-warden); animation: warden-pulse 1s infinite; }
+@keyframes enchant-glow-text { 0%,100%{text-shadow:0 0 8px var(--rank-ender)} 50%{text-shadow:0 0 20px var(--rank-ender), 0 0 40px var(--rank-ender)} }
+@keyframes warden-pulse { 0%,100%{text-shadow:0 0 10px var(--rank-warden)} 50%{text-shadow:0 0 25px var(--rank-warden), 0 0 50px var(--rank-warden)} }
+
+.creator-stats-row {
+  display: flex; gap: 14px; flex-wrap: wrap;
+  font-family: var(--vt-font); font-size: 15px; color: #888;
+}
+.creator-stats-row span { white-space: nowrap; }
+.creator-stats-row .xp-val { color: var(--mc-xp); }
+.creator-stats-row .streak-val { color: #ff6600; }
+.creator-badges {
+  display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px;
+}
+.badge-pill {
+  font-family: var(--vt-font); font-size: 12px;
+  padding: 1px 7px; background: rgba(255,255,255,0.07);
+  border: 1px solid #444; color: #aaa;
+  white-space: nowrap;
+}
+.creator-links {
+  display: flex; flex-direction: column; gap: 5px; align-items: flex-end;
+}
+.social-btn {
+  font-family: var(--pixel-font); font-size: 6px;
+  padding: 4px 8px; border: none; cursor: pointer;
+  transition: all 0.1s; white-space: nowrap;
+}
+.yt-btn { background: #cc0000; color: #fff; border-bottom: 2px solid #660000; }
+.yt-btn:hover { background: #ff0000; transform: translateY(-1px); }
+.ig-btn { background: #833ab4; color: #fff; border-bottom: 2px solid #4a1060; }
+.ig-btn:hover { background: #c13584; transform: translateY(-1px); }
+
+/* Particles for top 3 */
+.card-particles {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+}
+.card-particle {
+  position: absolute; width: 4px; height: 4px;
+  border-radius: 1px; opacity: 0;
+  animation: card-particle-rise linear infinite;
+}
+@keyframes card-particle-rise {
+  0% { transform: translateY(100%) rotate(0deg); opacity: 0.8; }
+  100% { transform: translateY(-200%) rotate(360deg); opacity: 0; }
+}
+
+/* ===== ADMIN PANEL ===== */
+#admin-overlay {
+  display: none; position: fixed; inset: 0; z-index: 9000;
+  background: rgba(0,0,0,0.97);
+  overflow-y: auto;
+}
+#admin-overlay.visible { display: block; }
+
+/* Admin Login */
+#admin-login {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100vh; gap: 20px; padding: 30px;
+}
+.admin-login-box {
+  background: rgba(20,10,0,0.98);
+  border: 3px solid var(--cmd-orange);
+  box-shadow: 0 0 40px rgba(224,112,48,0.4), inset 0 0 60px rgba(224,112,48,0.05);
+  padding: 40px;
+  max-width: 440px; width: 100%;
+  position: relative;
+}
+.admin-login-title {
+  font-size: clamp(10px,2vw,14px); color: var(--cmd-orange);
+  text-shadow: 0 0 20px var(--cmd-orange);
+  margin-bottom: 8px; text-align: center;
+}
+.admin-login-sub {
+  font-family: var(--vt-font); font-size: 16px; color: #666;
+  text-align: center; margin-bottom: 28px;
+}
+.admin-input-wrap { margin-bottom: 16px; }
+.admin-input-label { font-size: 7px; color: #888; margin-bottom: 6px; display: block; }
+.admin-input {
+  width: 100%;
+  background: #0a0a0a; border: 2px solid #444; color: #fff;
+  font-family: var(--pixel-font); font-size: 10px;
+  padding: 10px 14px;
+  outline: none; transition: border-color 0.2s;
+  image-rendering: pixelated;
+  letter-spacing: 2px;
+}
+.admin-input:focus { border-color: var(--cmd-orange); box-shadow: 0 0 10px rgba(224,112,48,0.3); }
+.admin-input.error { border-color: var(--mc-redstone); animation: var(--shake-anim); }
+.admin-login-btn {
+  width: 100%; font-family: var(--pixel-font); font-size: 9px;
+  padding: 14px; cursor: pointer;
+  background: linear-gradient(180deg, #f08040, var(--cmd-orange), var(--cmd-orange-dark));
+  color: #fff; border: none;
+  border-top: 2px solid #f8a060; border-bottom: 4px solid #501a00;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.6);
+  transition: all 0.1s; margin-top: 8px;
+  box-shadow: 0 0 20px rgba(224,112,48,0.3);
+}
+.admin-login-btn:hover { filter: brightness(1.2); transform: translateY(-1px); }
+.admin-login-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+.admin-error-msg { font-family: var(--vt-font); font-size: 16px; color: var(--mc-redstone); text-align: center; min-height: 20px; }
+
+/* Limit warning */
+.limit-warning {
+  font-family: var(--vt-font); font-size: 16px; color: var(--mc-gold);
+  background: rgba(255,170,0,0.08); border: 1px solid var(--mc-gold);
+  padding: 10px 16px; text-align: center; margin-top: 8px;
+}
+
+/* ===== ADMIN DASHBOARD ===== */
+#admin-dashboard { display: none; }
+#admin-dashboard.visible { display: block; }
+
+.admin-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 24px;
+  background: rgba(30,10,0,0.98);
+  border-bottom: 3px solid var(--cmd-orange);
+  box-shadow: 0 4px 20px rgba(224,112,48,0.2);
+  position: sticky; top: 0; z-index: 100; flex-wrap: wrap; gap: 8px;
+}
+.admin-logo {
+  font-size: clamp(8px,1.8vw,12px); color: var(--cmd-orange);
+  text-shadow: 0 0 15px var(--cmd-orange);
+}
+.admin-logo span { color: #fff; }
+.admin-nav-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-nav-btn {
+  font-family: var(--pixel-font); font-size: 7px;
+  padding: 6px 12px; cursor: pointer; border: none;
+  background: #2a1500; color: #888; border: 1px solid #444;
+  transition: all 0.15s;
+}
+.admin-nav-btn:hover, .admin-nav-btn.active { background: var(--cmd-orange); color: #fff; border-color: var(--cmd-orange); }
+.admin-nav-btn.danger { background: #2a0000; border-color: #660000; color: #ff8888; }
+.admin-nav-btn.danger:hover { background: #880000; }
+
+.admin-body { padding: 24px; max-width: 1200px; margin: 0 auto; }
+
+/* Stats row */
+.admin-stats-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr));
+  gap: 12px; margin-bottom: 24px;
+}
+.admin-stat-block {
+  background: rgba(20,8,0,0.9); border: 2px solid #3a1500;
+  padding: 16px; text-align: center;
+  transition: all 0.2s;
+}
+.admin-stat-block:hover { border-color: var(--cmd-orange); }
+.admin-stat-num { font-family: var(--vt-font); font-size: 36px; color: var(--cmd-orange); }
+.admin-stat-label { font-size: 6px; color: #666; margin-top: 4px; }
+
+/* Toolbar */
+.admin-toolbar {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  margin-bottom: 16px;
+}
+.admin-search {
+  flex: 1; min-width: 200px;
+  background: #111; border: 2px solid #333; color: #fff;
+  font-family: var(--vt-font); font-size: 18px;
+  padding: 8px 14px; outline: none;
+}
+.admin-search:focus { border-color: var(--cmd-orange); }
+.admin-add-btn {
+  font-family: var(--pixel-font); font-size: 7px;
+  padding: 8px 14px; background: #1a4a00; color: #7cfc00;
+  border: 2px solid #3a8000; cursor: pointer; transition: all 0.15s;
+}
+.admin-add-btn:hover { background: #2a6a00; border-color: #7cfc00; }
+.admin-refresh-btn {
+  font-family: var(--pixel-font); font-size: 7px;
+  padding: 8px 14px; background: #001a3a; color: var(--mc-diamond);
+  border: 2px solid #003a80; cursor: pointer; transition: all 0.15s;
+}
+.admin-refresh-btn:hover { background: #002a5a; }
+
+/* Sort header */
+.admin-sort-row {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.admin-sort-btn {
+  font-family: var(--pixel-font); font-size: 6px;
+  padding: 4px 8px; background: #1a1a1a; border: 1px solid #333;
+  color: #666; cursor: pointer; transition: all 0.15s;
+}
+.admin-sort-btn:hover { border-color: var(--cmd-orange); color: var(--cmd-orange); }
+.admin-sort-btn.active { background: rgba(224,112,48,0.15); border-color: var(--cmd-orange); color: var(--cmd-orange); }
+
+/* Creator table */
+.creator-table {
+  width: 100%; border-collapse: collapse;
+}
+.creator-table th {
+  font-size: 6px; color: #888; padding: 8px 10px; text-align: left;
+  border-bottom: 2px solid #2a1500; background: rgba(224,112,48,0.05);
+  text-transform: uppercase; letter-spacing: 1px;
+}
+.creator-table td {
+  padding: 10px; border-bottom: 1px solid #1a1a1a;
+  font-family: var(--vt-font); font-size: 16px; color: #ccc;
+  vertical-align: middle;
+}
+.creator-table tr:hover td { background: rgba(224,112,48,0.04); }
+.table-avatar {
+  width: 32px; height: 32px; border-radius: 2px;
+  object-fit: cover; border: 1px solid #333;
+  background: #111; display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+}
+.table-name { font-family: var(--pixel-font); font-size: 8px; color: #fff; }
+.table-rank { padding: 2px 6px; font-size: 13px; border: 1px solid currentColor; }
+.table-actions { display: flex; gap: 5px; }
+.tbl-btn {
+  font-family: var(--pixel-font); font-size: 6px;
+  padding: 4px 8px; border: none; cursor: pointer; transition: all 0.1s;
+}
+.tbl-edit { background: #1a3a1a; color: #7cfc00; border: 1px solid #3a6a00; }
+.tbl-edit:hover { background: #2a5a2a; }
+.tbl-delete { background: #3a0a00; color: #ff8888; border: 1px solid #660000; }
+.tbl-delete:hover { background: #5a1000; }
+
+/* ===== EDIT MODAL ===== */
+#edit-modal {
+  display: none; position: fixed; inset: 0; z-index: 9500;
+  background: rgba(0,0,0,0.92);
+  align-items: center; justify-content: center;
+  padding: 20px;
+}
+#edit-modal.open { display: flex; }
+.modal-box {
+  background: #0f0800;
+  border: 3px solid var(--cmd-orange);
+  box-shadow: 0 0 50px rgba(224,112,48,0.4);
+  padding: 28px; width: 100%; max-width: 600px;
+  max-height: 90vh; overflow-y: auto;
+  position: relative;
+}
+.modal-box::-webkit-scrollbar { width: 6px; }
+.modal-box::-webkit-scrollbar-thumb { background: var(--cmd-orange); }
+.modal-title {
+  font-size: 12px; color: var(--cmd-orange);
+  margin-bottom: 20px; padding-bottom: 12px;
+  border-bottom: 2px solid #2a1500;
+}
+.modal-close {
+  position: absolute; top: 14px; right: 16px;
+  background: none; border: none; color: #666;
+  font-size: 18px; cursor: pointer; font-family: var(--pixel-font);
+}
+.modal-close:hover { color: var(--mc-redstone); }
+.modal-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media(max-width:480px) { .modal-grid { grid-template-columns: 1fr; } }
+.modal-field { display: flex; flex-direction: column; gap: 5px; }
+.modal-field.full { grid-column: 1/-1; }
+.modal-label { font-size: 6px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+.modal-input, .modal-select {
+  background: #0a0a0a; border: 2px solid #333; color: #fff;
+  font-family: var(--vt-font); font-size: 16px;
+  padding: 8px 10px; outline: none; width: 100%;
+  transition: border-color 0.2s;
+}
+.modal-input:focus, .modal-select:focus { border-color: var(--cmd-orange); }
+.modal-select option { background: #111; }
+.modal-badges-input {
+  font-size: 14px; resize: vertical; min-height: 60px;
+}
+.modal-actions { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; flex-wrap: wrap; }
+.modal-save-btn {
+  font-family: var(--pixel-font); font-size: 8px;
+  padding: 10px 20px;
+  background: linear-gradient(180deg, #4adf30, #2a8010, #1a5000);
+  color: #fff; border: none; cursor: pointer;
+  border-top: 2px solid #7cfc00; border-bottom: 3px solid #0a2800;
+  transition: all 0.1s;
+}
+.modal-save-btn:hover { filter: brightness(1.2); transform: translateY(-1px); }
+.modal-cancel-btn {
+  font-family: var(--pixel-font); font-size: 8px;
+  padding: 10px 20px;
+  background: #1a1a1a; color: #888; border: 2px solid #333; cursor: pointer;
+}
+.modal-cancel-btn:hover { background: #2a2a2a; }
+
+/* Add creator modal specific */
+.modal-preview-avatar {
+  width: 60px; height: 60px; border-radius: 3px;
+  background: #1a1a1a; border: 2px solid #444;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 30px; margin-bottom: 8px; overflow: hidden;
+}
+.modal-preview-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ===== TOAST NOTIFICATIONS ===== */
+#admin-toast {
+  position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(100px);
+  background: #0a2a0a; border: 2px solid #3a8000; color: #7cfc00;
+  font-family: var(--vt-font); font-size: 18px;
+  padding: 12px 24px; z-index: 10000;
+  transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  white-space: nowrap; max-width: 90vw;
+  box-shadow: 0 0 20px rgba(124,252,0,0.3);
+}
+#admin-toast.error { background: #2a0000; border-color: #880000; color: #ff8888; box-shadow: 0 0 20px rgba(255,0,0,0.2); }
+#admin-toast.show { transform: translateX(-50%) translateY(0); }
+
+/* ===== REDSTONE ADMIN DECORATION ===== */
+.cmd-block-header {
+  background: repeating-linear-gradient(
+    45deg, rgba(224,112,48,0.05) 0, rgba(224,112,48,0.05) 4px,
+    transparent 4px, transparent 12px
+  );
+  border: 2px solid var(--cmd-orange); padding: 16px 20px;
+  margin-bottom: 20px; position: relative;
+}
+.cmd-block-header::before {
+  content: '▶ COMMAND BLOCK'; position: absolute; top: -10px; left: 16px;
+  background: #0f0800; padding: 0 8px;
+  font-size: 7px; color: var(--cmd-orange); letter-spacing: 2px;
+}
+.cmd-block-header-text {
+  font-family: var(--vt-font); font-size: 18px; color: #ccc;
+}
+
+/* ===== LIMIT SYSTEM ===== */
+.limit-bar-wrap {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+  background: rgba(255,170,0,0.05); border: 1px solid #3a2a00;
+  padding: 10px 14px;
+}
+.limit-bar-label { font-size: 7px; color: var(--mc-gold); white-space: nowrap; }
+.limit-bar-track {
+  flex: 1; height: 10px; background: #1a1a1a; border: 1px solid #333;
+  overflow: hidden;
+}
+.limit-bar-fill {
+  height: 100%; background: var(--mc-gold);
+  transition: width 0.4s ease;
+  box-shadow: 0 0 6px rgba(255,170,0,0.4);
+}
+.limit-bar-fill.maxed { background: var(--mc-redstone); box-shadow: 0 0 6px rgba(255,0,0,0.4); }
+.limit-count { font-family: var(--vt-font); font-size: 16px; color: var(--mc-gold); white-space: nowrap; }
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:700px) {
+  .creator-card {
+    grid-template-columns: 32px 36px 1fr;
+  }
+  .creator-links { display: none; }
+  .creator-card .creator-links { display: flex; flex-direction: row; grid-column: 1/-1; justify-content: flex-start; }
+}
+@media(max-width:480px) {
+  .modal-box { padding: 16px; }
+  .admin-body { padding: 12px; }
+  .admin-sort-row { display: none; }
+}
+
+</style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div id="loading-screen">
+  <div class="loading-logo">⚔ MINECRAFT CHALLENGE GENERATOR ⚔</div>
+  <div class="loading-bar-wrap"><div class="loading-bar-fill" id="loading-bar"></div></div>
+  <div class="loading-text" id="loading-text">Loading world chunks...</div>
+</div>
+
+<!-- AMBIENT BG -->
+<div class="creeper-bg"></div>
+<div class="cmd-grid-bg"></div>
+<div class="nether-glow"></div>
+<canvas id="bg-canvas"></canvas>
+<div class="floating-splashes" id="floating-splashes"></div>
+
+<!-- REDSTONE LINES -->
+<div class="redstone-line" style="top:30%; width:40%; left:0; animation-delay:0s;"></div>
+<div class="redstone-line" style="top:60%; width:35%; right:0; left:auto; animation-delay:1s;"></div>
+<div class="redstone-line" style="top:80%; width:25%; left:10%; animation-delay:0.5s;"></div>
+
+<!-- ACHIEVEMENT POPUP -->
+<div id="achievement-popup">
+  <div class="ach-icon" id="ach-icon">🏆</div>
+  <div>
+    <div class="ach-title">ACHIEVEMENT UNLOCKED</div>
+    <div class="ach-text" id="ach-text">First Challenge Generated!</div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+
+  <!-- NAV -->
+  <nav class="mc-nav">
+    <div class="nav-logo">⚔ <span>MC</span> CHALLENGES</div>
+    <div class="nav-actions">
+      <button class="mc-btn-sm" onclick="scrollTo('#daily-section')">📅 Daily</button>
+      <button class="mc-btn-sm" onclick="scrollTo('#wheel-section')">🎡 Wheel</button>
+      <button class="mc-btn-sm" onclick="scrollTo('#history-section')">📜 History</button>
+      <button class="mc-btn-sm lb-btn" onclick="scrollTo('#leaderboard-section')">🏆 Leaderboard</button>
+      <button class="mc-btn-sm admin-btn" onclick="openAdmin()">⬛ Admin</button>
+      <button class="mc-btn-sm" onclick="toggleFullscreen()" id="fs-btn">⛶ Fullscreen</button>
+      <button class="mc-btn-sm" onclick="toggleMusic()" id="music-btn">🔇 Music</button>
+    </div>
+  </nav>
+
+  <!-- XP BAR -->
+  <div class="xp-bar-section">
+    <div class="xp-label">LVL <span id="level-display">1</span></div>
+    <div class="xp-bar-wrap"><div class="xp-bar-fill" id="xp-bar-fill"></div></div>
+    <div class="xp-stats">
+      XP: <span id="xp-display">0</span> / <span id="xp-max-display">100</span> &nbsp;&nbsp;
+      🔥 Streak: <span class="streak-fire" id="streak-display">0</span> &nbsp;&nbsp;
+      ✅ Done: <span id="completed-display">0</span>
+    </div>
+  </div>
+
+  <!-- HERO -->
+  <section class="hero">
+    <span class="splash-text" id="splash-cycling">Loading splash...</span>
+    <h1 class="hero-title"><span class="green">Minecraft</span><br>Challenge Generator</h1>
+    <p class="hero-subtitle">Get insane Minecraft challenges for your next YouTube video.</p>
+    <div class="btn-generate-wrap">
+      <button class="btn-generate" id="generate-btn" onclick="generateChallenge()">
+        ⚡ Generate Challenge ⚡
+      </button>
+    </div>
+  </section>
+
+  <!-- CHALLENGE OUTPUT -->
+  <div class="challenge-output" id="challenge-output">
+    <div class="challenge-card" id="challenge-card">
+      <div class="card-corner tl"></div>
+      <div class="card-corner tr"></div>
+      <div class="card-corner bl"></div>
+      <div class="card-corner br"></div>
+      <div class="enchant-shimmer"></div>
+      <div class="card-header">
+        <div class="card-category" id="card-category">SURVIVAL</div>
+        <div class="card-rarity" id="card-rarity">COMMON</div>
+      </div>
+      <div class="challenge-text-wrap">
+        <div class="challenge-text" id="challenge-text"></div>
+      </div>
+      <div class="card-meta">
+        <div class="meta-item">
+          <div class="meta-label">Difficulty</div>
+          <div class="meta-value" id="card-difficulty">Medium</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">XP Reward</div>
+          <div class="meta-value xp-val" id="card-xp">+250 XP</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Category</div>
+          <div class="meta-value" id="card-cat-full">Survival</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Rarity</div>
+          <div class="meta-value" id="card-rarity-full">Common</div>
+        </div>
+      </div>
+      <div class="card-punishment" id="card-punishment">
+        <span class="label">💀 FAIL PUNISHMENT:</span>
+        <span id="punishment-text">Restart from scratch on a new world.</span>
+      </div>
+      <div class="card-actions">
+        <button class="mc-btn mc-btn-green" onclick="markComplete()">✅ Mark Complete</button>
+        <button class="mc-btn mc-btn-gray" onclick="shareChallenge()">📋 Copy</button>
+        <button class="mc-btn mc-btn-gray" onclick="generateChallenge()">🔄 Re-roll</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAILY CHALLENGE -->
+  <section class="section" id="daily-section">
+    <h2 class="section-title">📅 Daily Challenge</h2>
+    <div class="section-divider"><span>◆◆◆</span></div>
+    <div class="daily-wrap">
+      <div class="daily-body">
+        <div class="daily-challenge-text" id="daily-challenge-text">Loading daily challenge...</div>
+        <div class="daily-timer">
+          Next refresh in: <span class="timer-val" id="daily-countdown">--:--:--</span>
+          &nbsp; | &nbsp; Status: <span id="daily-status" style="color:var(--mc-xp)">Active</span>
+        </div>
+        <button class="daily-complete-btn" id="daily-complete-btn" onclick="completeDaily()">
+          ⚔ COMPLETE DAILY CHALLENGE ⚔
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SPIN WHEEL -->
+  <section class="section" id="wheel-section">
+    <h2 class="section-title">🎡 Challenge Wheel</h2>
+    <div class="section-divider"><span>◆◆◆</span></div>
+    <div class="wheel-container">
+      <div class="wheel-wrap">
+        <div class="wheel-pointer"></div>
+        <canvas id="challenge-wheel" width="340" height="340" onclick="spinWheel()"></canvas>
+        <div class="wheel-center"><div class="wheel-center-dot"></div></div>
+      </div>
+      <div class="wheel-result" id="wheel-result">🎯 Spin to select a challenge type!</div>
+      <button class="btn-spin" id="spin-btn" onclick="spinWheel()">🎰 SPIN THE WHEEL</button>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="section" id="history-section">
+    <h2 class="section-title">📜 Challenge History</h2>
+    <div class="section-divider"><span>◆◆◆</span></div>
+    <div class="history-header">
+      <div style="font-size:8px; color:#888;">Your past challenges</div>
+      <button class="mc-btn mc-btn-red" onclick="clearHistory()">🗑 Clear History</button>
+    </div>
+    <div class="history-grid" id="history-grid">
+      <div class="history-empty">No challenges generated yet.<br>Hit Generate to start!</div>
+    </div>
+  </section>
+
+  <!-- LEVELING -->
+  <section class="section" id="level-section">
+    <h2 class="section-title">⚔ Player Stats</h2>
+    <div class="section-divider"><span>◆◆◆</span></div>
+    <div class="level-panel">
+      <div class="stat-block">
+        <span class="stat-icon">🏅</span>
+        <div class="stat-label">Level</div>
+        <div class="stat-val" id="stat-level">1</div>
+      </div>
+      <div class="stat-block">
+        <span class="stat-icon">✨</span>
+        <div class="stat-label">Total XP</div>
+        <div class="stat-val" id="stat-xp">0</div>
+      </div>
+      <div class="stat-block">
+        <span class="stat-icon">🔥</span>
+        <div class="stat-label">Streak</div>
+        <div class="stat-val" id="stat-streak">0</div>
+      </div>
+      <div class="stat-block">
+        <span class="stat-icon">✅</span>
+        <div class="stat-label">Completed</div>
+        <div class="stat-val" id="stat-completed">0</div>
+      </div>
+      <div class="stat-block">
+        <span class="stat-icon">🎰</span>
+        <div class="stat-label">Generated</div>
+        <div class="stat-val" id="stat-generated">0</div>
+      </div>
+      <div class="stat-block">
+        <span class="stat-icon">📅</span>
+        <div class="stat-label">Daily Streak</div>
+        <div class="stat-val" id="stat-daily-streak">0</div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- LEADERBOARD SECTION -->
+  <section id="leaderboard-section">
+    <h2 class="section-title">🏆 Creator Leaderboard</h2>
+    <div class="section-divider"><span>◆◆◆</span></div>
+    <div class="lb-header-row">
+      <div class="lb-live-badge">
+        <div class="lb-live-dot"></div>
+        LIVE RANKINGS
+      </div>
+      <div style="font-size:7px;color:#555;" id="lb-last-update">Last updated: —</div>
+    </div>
+    <div class="lb-controls">
+      <button class="lb-sort-btn active" data-sort="xp" onclick="setLbSort('xp',this)">⚡ XP</button>
+      <button class="lb-sort-btn" data-sort="level" onclick="setLbSort('level',this)">🏅 Level</button>
+      <button class="lb-sort-btn" data-sort="completedChallenges" onclick="setLbSort('completedChallenges',this)">✅ Challenges</button>
+      <button class="lb-sort-btn" data-sort="streak" onclick="setLbSort('streak',this)">🔥 Streak</button>
+    </div>
+    <div class="lb-grid" id="lb-grid">
+      <div class="lb-loading">
+        <div class="lb-loading-spinner"></div>
+        Loading creator data...
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ADMIN OVERLAY -->
+  <div id="admin-overlay">
+
+    <!-- ADMIN LOGIN -->
+    <div id="admin-login">
+      <div class="admin-login-box">
+        <div class="admin-login-title">⬛ ADMIN COMMAND BLOCK ⬛</div>
+        <div class="admin-login-sub">Enter admin credentials to access the control panel</div>
+        <div class="admin-input-wrap">
+          <label class="admin-input-label">🔑 ADMIN PASSWORD</label>
+          <input type="password" class="admin-input" id="admin-pw-input" placeholder="••••••••" onkeydown="if(event.key==='Enter')adminLogin()">
+        </div>
+        <div class="admin-error-msg" id="admin-error"></div>
+        <button class="admin-login-btn" onclick="adminLogin()">▶ EXECUTE COMMAND</button>
+        <div class="limit-warning" id="login-limit-warn" style="display:none">
+          ⚠ Too many attempts. Cooldown active.
+        </div>
+        <br>
+        <button class="mc-btn-sm" onclick="closeAdmin()" style="width:100%;background:#1a1a1a;margin-top:8px">✖ Close Panel</button>
+      </div>
+    </div>
+
+    <!-- ADMIN DASHBOARD -->
+    <div id="admin-dashboard">
+      <!-- Admin Nav -->
+      <nav class="admin-nav">
+        <div class="admin-logo">⬛ <span>ADMIN</span> COMMAND BLOCK ⬛</div>
+        <div class="admin-nav-btns">
+          <button class="admin-nav-btn" onclick="adminRefresh()">🔄 Sync</button>
+          <button class="admin-nav-btn" onclick="openAddModal()">➕ Add Creator</button>
+          <button class="admin-nav-btn danger" onclick="adminLogout()">🚪 Logout</button>
+          <button class="admin-nav-btn" onclick="closeAdmin()">✖ Close</button>
+        </div>
+      </nav>
+
+      <div class="admin-body">
+        <!-- Limit bar -->
+        <div class="limit-bar-wrap">
+          <span class="limit-bar-label">📊 DAILY OPERATIONS:</span>
+          <div class="limit-bar-track">
+            <div class="limit-bar-fill" id="limit-bar-fill" style="width:0%"></div>
+          </div>
+          <span class="limit-count" id="limit-count-display">0/5</span>
+          <span style="font-size:6px;color:#555;white-space:nowrap" id="limit-reset-time"></span>
+        </div>
+
+        <!-- Stats -->
+        <div class="admin-stats-row" id="admin-stats-row">
+          <div class="admin-stat-block">
+            <div class="admin-stat-num" id="admin-stat-creators">0</div>
+            <div class="admin-stat-label">Total Creators</div>
+          </div>
+          <div class="admin-stat-block">
+            <div class="admin-stat-num" id="admin-stat-totalxp">0</div>
+            <div class="admin-stat-label">Total XP</div>
+          </div>
+          <div class="admin-stat-block">
+            <div class="admin-stat-num" id="admin-stat-challenges">0</div>
+            <div class="admin-stat-label">Total Challenges</div>
+          </div>
+          <div class="admin-stat-block">
+            <div class="admin-stat-num" id="admin-stat-ops">0</div>
+            <div class="admin-stat-label">Ops Today</div>
+          </div>
+        </div>
+
+        <!-- Command block info -->
+        <div class="cmd-block-header">
+          <div class="cmd-block-header-text">📡 JSONBin.io connected — Leaderboard syncs in real-time for all viewers</div>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="admin-toolbar">
+          <input type="text" class="admin-search" id="admin-search" placeholder="Search creators..." oninput="filterAdminTable()">
+          <button class="admin-add-btn" onclick="openAddModal()">➕ New Creator</button>
+          <button class="admin-refresh-btn" onclick="adminRefresh()">🔄 Refresh</button>
+        </div>
+
+        <!-- Sort -->
+        <div class="admin-sort-row">
+          <span style="font-size:6px;color:#555;align-self:center;">SORT:</span>
+          <button class="admin-sort-btn active" data-key="id" onclick="setAdminSort('id',this)">ID</button>
+          <button class="admin-sort-btn" data-key="name" onclick="setAdminSort('name',this)">Name</button>
+          <button class="admin-sort-btn" data-key="xp" onclick="setAdminSort('xp',this)">XP</button>
+          <button class="admin-sort-btn" data-key="level" onclick="setAdminSort('level',this)">Level</button>
+          <button class="admin-sort-btn" data-key="completedChallenges" onclick="setAdminSort('completedChallenges',this)">Challenges</button>
+          <button class="admin-sort-btn" data-key="streak" onclick="setAdminSort('streak',this)">Streak</button>
+          <button class="admin-sort-btn" data-key="rank" onclick="setAdminSort('rank',this)">Rank</button>
+        </div>
+
+        <!-- Table -->
+        <div style="overflow-x:auto;">
+          <table class="creator-table" id="admin-creator-table">
+            <thead>
+              <tr>
+                <th>Avatar</th>
+                <th>Name</th>
+                <th>Rank</th>
+                <th>XP</th>
+                <th>Level</th>
+                <th>Challenges</th>
+                <th>Streak</th>
+                <th>Badges</th>
+                <th>Links</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-table-body">
+              <tr><td colspan="10" style="text-align:center;color:#444;padding:30px;font-family:var(--vt-font);font-size:18px;">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT/ADD MODAL -->
+  <div id="edit-modal">
+    <div class="modal-box">
+      <button class="modal-close" onclick="closeModal()">✖</button>
+      <div class="modal-title" id="modal-title">✏ Edit Creator</div>
+      <div class="modal-preview-avatar" id="modal-avatar-preview">🎮</div>
+      <div class="modal-grid">
+        <input type="hidden" id="modal-creator-id">
+        <div class="modal-field">
+          <label class="modal-label">Name</label>
+          <input type="text" class="modal-input" id="modal-name" placeholder="CreatorName">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Profile Image URL</label>
+          <input type="text" class="modal-input" id="modal-img" placeholder="https://..." oninput="updateModalAvatarPreview()">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">YouTube URL</label>
+          <input type="text" class="modal-input" id="modal-yt" placeholder="https://youtube.com/...">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Instagram URL</label>
+          <input type="text" class="modal-input" id="modal-ig" placeholder="https://instagram.com/...">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">XP</label>
+          <input type="number" class="modal-input" id="modal-xp" placeholder="0" min="0">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Level</label>
+          <input type="number" class="modal-input" id="modal-level" placeholder="1" min="1">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Rank</label>
+          <select class="modal-select" id="modal-rank">
+            <option>Dirt</option>
+            <option>Stone</option>
+            <option>Iron</option>
+            <option>Diamond</option>
+            <option>Netherite</option>
+            <option>Ender</option>
+            <option>Warden</option>
+          </select>
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Completed Challenges</label>
+          <input type="number" class="modal-input" id="modal-challenges" placeholder="0" min="0">
+        </div>
+        <div class="modal-field">
+          <label class="modal-label">Streak (days)</label>
+          <input type="number" class="modal-input" id="modal-streak" placeholder="0" min="0">
+        </div>
+        <div class="modal-field full">
+          <label class="modal-label">Badges (comma-separated)</label>
+          <textarea class="modal-input modal-badges-input" id="modal-badges" placeholder="Hardcore King, PvP Master, Speedrunner"></textarea>
+        </div>
+      </div>
+      <div class="admin-error-msg" id="modal-error"></div>
+      <div class="modal-actions">
+        <button class="modal-cancel-btn" onclick="closeModal()">✖ Cancel</button>
+        <button class="modal-save-btn" onclick="saveCreator()" id="modal-save-btn">💾 Save Creator</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN TOAST -->
+  <div id="admin-toast"></div>
+
+  <footer>
+    Made with ❤️ for <span>Minecraft</span> YouTubers &nbsp;|&nbsp; Not affiliated with Mojang
+  </footer>
+</div>
+
+<script>
+// ===== CHALLENGES DATABASE =====
+const CHALLENGES = {
+  hardcore: [
+    { text: "Beat Minecraft without ever wearing armor", difficulty: "extreme", xp: 800, punishment: "Delete the world and start a new Hardcore world." },
+    { text: "Beat Minecraft without eating any food (speed only)", difficulty: "impossible", xp: 1200, punishment: "Restart in Hardcore mode with no food allowed." },
+    { text: "Survive a full Hardcore playthrough with only stone tools", difficulty: "extreme", xp: 900, punishment: "Lose all your progress and restart." },
+    { text: "Beat the Ender Dragon without killing a single mob", difficulty: "impossible", xp: 1500, punishment: "Play the entire game again from scratch." },
+    { text: "Reach the End in Hardcore mode in under 30 minutes", difficulty: "extreme", xp: 1000, punishment: "One life Hardcore restart, timer cuts to 20 mins." },
+    { text: "Survive 100 days in Hardcore with no crafting table", difficulty: "extreme", xp: 1100, punishment: "Start over, this time no inventory at all for 10 days." },
+    { text: "Beat Minecraft Hardcore while standing on only one block type", difficulty: "impossible", xp: 1400, punishment: "Must complete the challenge using dirt only as your block." },
+    { text: "Survive Hardcore mode without sleeping ever", difficulty: "extreme", xp: 950, punishment: "Restart the world and ban sleeping forever." },
+    { text: "Complete Hardcore while being silent — no voice chat, no typing", difficulty: "hard", xp: 700, punishment: "Stream for 24 hours straight as penance." },
+    { text: "Kill the Wither in Hardcore mode first day or restart", difficulty: "impossible", xp: 1600, punishment: "Go back to the very start." }
+  ],
+  survival: [
+    { text: "Survive with wooden tools only for 30 days", difficulty: "medium", xp: 300, punishment: "Smash all your iron/diamond tools and restart day 1." },
+    { text: "No jumping challenge — reach the Nether without jumping", difficulty: "hard", xp: 500, punishment: "Lose all items and respawn at world spawn." },
+    { text: "Build your entire base underground — never surface again", difficulty: "medium", xp: 350, punishment: "Your base gets TNT'd." },
+    { text: "Survive underground forever — never go above y=0", difficulty: "hard", xp: 600, punishment: "Your underground base collapses (fill with gravel)." },
+    { text: "Cannot touch water at all during your playthrough", difficulty: "hard", xp: 550, punishment: "You must live in a 5x5 room for 10 game days." },
+    { text: "Random inventory every 5 minutes (use a timer)", difficulty: "medium", xp: 400, punishment: "Triple the drops — inventory resets every 2 minutes." },
+    { text: "Play the entire game with inverted controls", difficulty: "medium", xp: 350, punishment: "Add a 2-second delay to all mouse movements." },
+    { text: "Only eat golden food — golden apples & golden carrots only", difficulty: "hard", xp: 600, punishment: "You can only eat raw rotten flesh for 5 days." },
+    { text: "Survive using only items that start with the letter W", difficulty: "medium", xp: 400, punishment: "Lose half your inventory to lava." },
+    { text: "No pickaxe run — beat the game without a pickaxe", difficulty: "extreme", xp: 850, punishment: "Smash your entire hotbar into lava." },
+    { text: "Build your base entirely out of dirt and wood", difficulty: "easy", xp: 150, punishment: "TNT your base and start fresh." },
+    { text: "Complete the game while walking backwards only", difficulty: "medium", xp: 300, punishment: "Play the next session with reversed mouse X axis." },
+    { text: "No shield run — cannot craft or use a shield ever", difficulty: "hard", xp: 500, punishment: "Start from scratch, this time no sword either." },
+    { text: "Survive 30 days with no torch — no light sources ever", difficulty: "extreme", xp: 750, punishment: "Mine for 2 hours in complete darkness." }
+  ],
+  funny: [
+    { text: "Play entirely in first-person with your face on a sign next to the monitor", difficulty: "easy", xp: 100, punishment: "Post the sign on social media." },
+    { text: "Every time you die, eat something spicy in real life", difficulty: "medium", xp: 200, punishment: "Double the spice level." },
+    { text: "Your friend controls movement while you control combat", difficulty: "hard", xp: 500, punishment: "Swap roles for the rest of the video." },
+    { text: "Beat Minecraft while a 5-year-old gives you instructions", difficulty: "medium", xp: 300, punishment: "Follow ALL instructions blindly for 10 more minutes." },
+    { text: "Name every mob you see as a famous YouTuber", difficulty: "easy", xp: 80, punishment: "Their fans get to name your next challenge." },
+    { text: "Play with ONLY arrow keys on keyboard, no WASD", difficulty: "hard", xp: 450, punishment: "One handed challenge for 10 minutes." },
+    { text: "Narrate everything you do as if you're a cooking show host", difficulty: "easy", xp: 120, punishment: "Post the full cooking episode clip online." },
+    { text: "Every mob you see must be greeted formally before fighting", difficulty: "easy", xp: 100, punishment: "Start over and be more formal this time." },
+    { text: "Play only during ads of a TV show, pause when show resumes", difficulty: "medium", xp: 250, punishment: "Watch an infomercial for 1 hour." },
+    { text: "Recreate the entire world but replace every block with cake", difficulty: "hard", xp: 400, punishment: "You must also eat a real cake." }
+  ],
+  cursed: [
+    { text: "Replace every block sound with a recorder flute sound effect", difficulty: "medium", xp: 300, punishment: "Listen to recorder music for 30 mins straight." },
+    { text: "Every item in your inventory must be named after an ex", difficulty: "medium", xp: 250, punishment: "Show the names to your audience." },
+    { text: "The world border shrinks by 10 blocks every in-game day", difficulty: "extreme", xp: 900, punishment: "It shrinks by 20 blocks instead." },
+    { text: "Cursed texture pack only — worst pack you can find", difficulty: "easy", xp: 180, punishment: "Use a second cursed pack on top." },
+    { text: "Cannot open your inventory — use only what you pick up from the ground", difficulty: "extreme", xp: 800, punishment: "Your inventory gets cleared every 10 minutes." },
+    { text: "Every mob is invisible — only mob sounds to guide you", difficulty: "hard", xp: 600, punishment: "Turn off mob sounds too." },
+    { text: "Replace all diamond items with dirt items in server rules", difficulty: "medium", xp: 350, punishment: "Ban the word 'diamond' forever." },
+    { text: "Build everything out of the worst block possible: soul sand", difficulty: "medium", xp: 280, punishment: "Stand in soul sand for 10 real-world minutes." },
+    { text: "All chat messages must be in pig latin", difficulty: "easy", xp: 120, punishment: "Add squeaking noises to every word spoken." },
+    { text: "You can only see 2 blocks in front of you — eternal blindness effect", difficulty: "extreme", xp: 950, punishment: "Add permanent Slowness IV too." },
+    { text: "Every tool you use must be renamed to something offensive (G-rated)", difficulty: "easy", xp: 100, punishment: "Those tools stay named forever." },
+    { text: "Play the game upside down (physically flip your monitor)", difficulty: "hard", xp: 500, punishment: "Play the rest sideways." }
+  ],
+  pvp: [
+    { text: "Win a 1v1 duel using only a fishing rod", difficulty: "hard", xp: 600, punishment: "You must gift them a real fishing rod." },
+    { text: "Win PvP while only looking at the minimap, not the screen", difficulty: "extreme", xp: 850, punishment: "Blindfold yourself for the next fight." },
+    { text: "Beat 5 players in a row using only a golden sword", difficulty: "hard", xp: 700, punishment: "Give each opponent one of your diamonds." },
+    { text: "Win a PvP match using exclusively bows from 50+ blocks away", difficulty: "medium", xp: 400, punishment: "You must fight melee only for 30 minutes." },
+    { text: "UHC challenge — no regeneration, heal only with golden apples", difficulty: "extreme", xp: 900, punishment: "No golden apples allowed next round." },
+    { text: "Win bedwars with only an axe, no sword allowed", difficulty: "hard", xp: 550, punishment: "Next game: only fists." },
+    { text: "Skywars win with zero upgrades — start kit only", difficulty: "medium", xp: 380, punishment: "Win next round with leather armor only." },
+    { text: "Win PvP while clicking slower than 4 CPS", difficulty: "hard", xp: 600, punishment: "Drop to 2 CPS next round." },
+    { text: "Kill 10 players in a row without taking damage", difficulty: "impossible", xp: 1300, punishment: "Take 5 hearts of self-damage before each fight." },
+    { text: "Win a tournament using dirt armor (dirt blocks as armor stands)", difficulty: "extreme", xp: 800, punishment: "Switch to air armor — no armor at all." }
+  ],
+  builder: [
+    { text: "Build a full replica of the Eiffel Tower using only stone", difficulty: "hard", xp: 700, punishment: "Tear it down and rebuild it in wool." },
+    { text: "Build a modern skyscraper in under 1 hour", difficulty: "medium", xp: 400, punishment: "Your skyscraper must be half the height." },
+    { text: "Recreate the Sistine Chapel ceiling in a flat Minecraft world", difficulty: "extreme", xp: 1000, punishment: "Do it again, pixel by pixel, smaller scale." },
+    { text: "Build a fully functional redstone computer", difficulty: "impossible", xp: 1500, punishment: "Make it display your channel name." },
+    { text: "Create a 1:1 scale model of your house in Minecraft", difficulty: "medium", xp: 450, punishment: "Furnish the entire thing with matching items." },
+    { text: "Build a castle using ONLY ocean blocks (prismarine, sponge, etc.)", difficulty: "medium", xp: 350, punishment: "Flood the entire castle." },
+    { text: "Create a working roller coaster using minecart rails only", difficulty: "hard", xp: 600, punishment: "Add 3 inversions to the coaster." },
+    { text: "Build a replica of a famous painting using colored blocks", difficulty: "medium", xp: 380, punishment: "Make it 5x bigger." },
+    { text: "Construct a full city within 24 hours on a multiplayer server", difficulty: "extreme", xp: 950, punishment: "The entire city must have functioning redstone lighting." },
+    { text: "Build a 1000-block tall tower to the sky limit", difficulty: "hard", xp: 650, punishment: "Tear it down and rebuild it backwards." }
+  ],
+  impossible: [
+    { text: "Beat Minecraft in under 10 minutes on default settings", difficulty: "impossible", xp: 2000, punishment: "Shave your head if you fail three times." },
+    { text: "Win every Minecraft minigame mode in 24 hours", difficulty: "impossible", xp: 1800, punishment: "Stream for 48 hours straight." },
+    { text: "Get all advancements in one single playthrough on Hardcore", difficulty: "impossible", xp: 2500, punishment: "You must beat the game without any advancements next time." },
+    { text: "Survive in the Nether for 100 in-game days without dying", difficulty: "impossible", xp: 2000, punishment: "Do it again, this time without building." },
+    { text: "Kill the Elder Guardian 10 times in a row without leaving water", difficulty: "impossible", xp: 1700, punishment: "Do it underwater with no breathing potions." },
+    { text: "Complete every achievement in Minecraft in under 2 hours", difficulty: "impossible", xp: 2200, punishment: "You must start over with a fresh world." },
+    { text: "Defeat the Warden using only a wooden sword", difficulty: "impossible", xp: 1900, punishment: "Defeat him with fists next time." },
+    { text: "Beat Minecraft completely blindfolded using audio cues only", difficulty: "impossible", xp: 3000, punishment: "Donate $100 to your audience's chosen charity." },
+    { text: "Survive 1000 days on Hardcore mode without any mods or cheats", difficulty: "impossible", xp: 5000, punishment: "Restart from Day 1." },
+    { text: "Beat the Ender Dragon with only a bow, 1 arrow, and 1 shot", difficulty: "impossible", xp: 2500, punishment: "You can only use melee for the next 3 playthroughs." }
+  ],
+  youtuber: [
+    { text: "Spend 24 hours in Minecraft without logging off", difficulty: "hard", xp: 700, punishment: "Go live for 6 more hours." },
+    { text: "$1000 budget challenge — spend in-game currency on server items", difficulty: "medium", xp: 400, punishment: "Donate half the budget to a viewer giveaway." },
+    { text: "Let your subscribers vote on every decision you make for 30 minutes", difficulty: "medium", xp: 350, punishment: "Let them vote for 60 minutes." },
+    { text: "React to your worst Minecraft moments without pausing", difficulty: "easy", xp: 200, punishment: "Re-attempt each fail on stream." },
+    { text: "Build a Minecraft thumbnail house — make it as clickbaity as possible", difficulty: "easy", xp: 150, punishment: "It becomes your actual thumbnail." },
+    { text: "Go from 0 to full netherite gear in under 20 minutes on stream", difficulty: "extreme", xp: 950, punishment: "Do it on Hardcore next time." },
+    { text: "Every viewer comment becomes a rule you must follow immediately", difficulty: "hard", xp: 600, punishment: "The worst rule stays for the whole stream." },
+    { text: "Play Minecraft but donate $1 to charity for every death", difficulty: "medium", xp: 300, punishment: "Double the donation amount." },
+    { text: "Recreate your most viral moment but do it better", difficulty: "medium", xp: 350, punishment: "Post the comparison video no matter what." },
+    { text: "Speed-run the entire game live with 10,000 viewers watching", difficulty: "extreme", xp: 1000, punishment: "Redo it in half the time next stream." }
+  ]
+};
+
+const ALL_CHALLENGES = Object.entries(CHALLENGES).flatMap(([cat, challenges]) =>
+  challenges.map(c => ({ ...c, category: cat }))
+);
+
+const PUNISHMENTS = [
+  "Restart from scratch on a new Hardcore world.",
+  "Delete all your tools and start the game with nothing.",
+  "Play the next session with inverted mouse controls.",
+  "Build a dirt house and live in it for 10 game days.",
+  "Your chat gets to pick your next challenge.",
+  "Stream the fail compilation for your audience.",
+  "Give a viewer your best in-game item.",
+  "Complete the challenge again but harder.",
+  "Lose your entire hotbar to lava.",
+  "Play the next hour with max difficulty and no armor."
+];
+
+const SPLASH_TEXTS = [
+  "Also try Terraria!","Creepers are just misunderstood!","100% Java Edition!",
+  "No Herobrine!","From scratch!","Now with more chickens!","Just one more day...",
+  "Built different!","The cake is a lie!","Enderpearl speedrun!",
+  "Dream who?","Actually portable!","Skeppy's nightmare!","ETA: never",
+  "Pog in chat!","Notch would be proud!","Where's the diamonds??","Infinite content!",
+  "Your mom plays Minecraft!","Ultra Hardcore Ready!","Seize the day!",
+  "Technically not cheating!","Speed bridging IRL!","GG no re!","Sub to my channel!"
+];
+
+const CATEGORIES = ['easy','hardcore','impossible','pvp','builder','cursed','survival','youtuber'];
+const WHEEL_COLORS = ['#5a9e2f','#cc0000','#ff0000','#ff6600','#0088ff','#9900cc','#3a8000','#ff0066'];
+const WHEEL_LABELS = ['Easy','Hardcore','Impossible','PvP','Builder','Cursed','Survival','YouTuber'];
+
+const RARITIES = [
+  { label: 'Common', className: 'rarity-common', chance: 0.4 },
+  { label: 'Rare', className: 'rarity-rare', chance: 0.3 },
+  { label: 'Epic', className: 'rarity-epic', chance: 0.2 },
+  { label: 'Legendary', className: 'rarity-legendary', chance: 0.08 },
+  { label: 'Impossible', className: 'rarity-impossible', chance: 0.02 }
+];
+const GLOW_MAP = { Common: 'glow-common', Rare: 'glow-rare', Epic: 'glow-epic', Legendary: 'glow-legendary', Impossible: 'glow-impossible' };
+const DIFF_CLASS = { easy:'diff-easy', medium:'diff-medium', hard:'diff-hard', extreme:'diff-hard', impossible:'diff-impossible' };
+
+// ===== STATE =====
+let playerState = {
+  level: 1, xp: 0, xpNeeded: 100, totalXp: 0,
+  streak: 0, completed: 0, generated: 0, dailyStreak: 0
+};
+let currentChallenge = null;
+let historyList = [];
+let wheelAngle = 0;
+let isSpinning = false;
+let musicPlaying = false;
+let musicCtx = null;
+let dailyCompleted = false;
+let lastDaily = null;
+let typingTimeout = null;
+
+// ===== LOADING SCREEN =====
+const loadMessages = [
+  'Loading world chunks...','Spawning creepers...','Building redstone circuits...',
+  'Generating challenges...','Summoning Ender Dragon...','Crafting experience...'
+];
+function runLoading() {
+  const bar = document.getElementById('loading-bar');
+  const txt = document.getElementById('loading-text');
+  let pct = 0; let mi = 0;
+  const int = setInterval(() => {
+    pct += Math.random() * 12 + 4;
+    if(pct > 100) pct = 100;
+    bar.style.width = pct + '%';
+    mi = Math.floor((pct / 100) * loadMessages.length);
+    if(mi < loadMessages.length) txt.textContent = loadMessages[mi];
+    if(pct >= 100) {
+      clearInterval(int);
+      txt.textContent = 'Challenge Generator Ready!';
+      setTimeout(() => {
+        const ls = document.getElementById('loading-screen');
+        ls.classList.add('fade-out');
+        setTimeout(() => ls.style.display = 'none', 800);
+      }, 600);
+    }
+  }, 120);
+}
+
+// ===== PARTICLES CANVAS =====
+function initParticles() {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [];
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const COLORS = ['rgba(90,158,47,0.4)','rgba(255,34,0,0.3)','rgba(74,240,240,0.2)','rgba(255,170,0,0.25)','rgba(119,0,255,0.2)'];
+
+  for(let i=0;i<60;i++) {
+    particles.push({
+      x: Math.random()*W, y: Math.random()*H,
+      size: Math.random()*4+1,
+      vx: (Math.random()-0.5)*0.4, vy: -(Math.random()*0.5+0.1),
+      color: COLORS[Math.floor(Math.random()*COLORS.length)],
+      opacity: Math.random(),
+      life: Math.random()
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.life += 0.005;
+      if(p.y < -10 || p.life > 1) {
+        p.x = Math.random()*W; p.y = H+10; p.life = 0;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.sin(p.life * Math.PI) * 0.6;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+      ctx.restore();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// ===== BLOCK BREAK PARTICLES =====
+function spawnBlockParticles(x, y) {
+  const colors = ['#5a9e2f','#866043','#7d7d7d','#ff2200','#ffaa00','#4af0f0'];
+  for(let i=0;i<14;i++) {
+    const el = document.createElement('div');
+    el.className = 'block-particle';
+    el.style.cssText = `
+      left:${x}px; top:${y}px;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      width:${Math.random()*8+4}px; height:${Math.random()*8+4}px;
+      transform:translate(${(Math.random()-0.5)*80}px, ${(Math.random()-0.5)*80}px) rotate(${Math.random()*360}deg);
+    `;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 800);
+  }
+}
+
+// ===== SPLASH CYCLING =====
+function cycleSplash() {
+  const el = document.getElementById('splash-cycling');
+  const idx = Math.floor(Math.random() * SPLASH_TEXTS.length);
+  el.style.opacity = 0;
+  setTimeout(() => {
+    el.textContent = SPLASH_TEXTS[idx];
+    el.style.opacity = 1;
+  }, 300);
+}
+
+// ===== FLOATING SPLASHES BG =====
+function spawnFloatingSplash() {
+  const cont = document.getElementById('floating-splashes');
+  const el = document.createElement('div');
+  el.className = 'splash-item';
+  el.textContent = SPLASH_TEXTS[Math.floor(Math.random() * SPLASH_TEXTS.length)];
+  el.style.left = Math.random() * 90 + '%';
+  el.style.fontSize = (Math.random() * 10 + 10) + 'px';
+  const dur = Math.random() * 20 + 20;
+  el.style.animation = `float-splash ${dur}s linear`;
+  cont.appendChild(el);
+  setTimeout(() => el.remove(), dur * 1000);
+}
+
+// ===== GENERATE CHALLENGE =====
+function getRarity() {
+  const r = Math.random();
+  let cum = 0;
+  for(const rar of RARITIES) { cum += rar.chance; if(r < cum) return rar; }
+  return RARITIES[0];
+}
+
+function generateChallenge(filterCat) {
+  const btn = document.getElementById('generate-btn');
+  btn.classList.add('generating');
+  btn.textContent = '⚙ Generating...';
+
+  const pool = filterCat
+    ? ALL_CHALLENGES.filter(c => c.category === filterCat.toLowerCase())
+    : ALL_CHALLENGES;
+  const challenge = pool[Math.floor(Math.random() * pool.length)];
+  const rarity = getRarity();
+
+  currentChallenge = { ...challenge, rarity: rarity.label, timestamp: Date.now() };
+  playerState.generated++;
+
+  setTimeout(() => {
+    btn.classList.remove('generating');
+    btn.textContent = '⚡ Generate Challenge ⚡';
+    displayChallenge(challenge, rarity);
+    saveHistory(challenge, rarity);
+    shakeScreen();
+    spawnBlockParticles(window.innerWidth / 2, window.innerHeight / 3);
+    saveState();
+    updateUI();
+  }, 600);
+}
+
+function displayChallenge(challenge, rarity) {
+  const card = document.getElementById('challenge-card');
+  const catEl = document.getElementById('card-category');
+  const rarEl = document.getElementById('card-rarity');
+  const textEl = document.getElementById('challenge-text');
+  const diffEl = document.getElementById('card-difficulty');
+  const xpEl = document.getElementById('card-xp');
+  const catFullEl = document.getElementById('card-cat-full');
+  const rarFullEl = document.getElementById('card-rarity-full');
+  const punishEl = document.getElementById('punishment-text');
+
+  // Reset classes
+  card.className = 'challenge-card';
+  catEl.className = 'card-category cat-' + challenge.category;
+  rarEl.className = 'card-rarity ' + rarity.className;
+
+  catEl.textContent = challenge.category.toUpperCase();
+  rarEl.textContent = '◆ ' + rarity.label.toUpperCase();
+  diffEl.textContent = challenge.difficulty.toUpperCase();
+  diffEl.className = 'meta-value ' + (DIFF_CLASS[challenge.difficulty] || 'diff-medium');
+  
+  const xpAmount = challenge.xp * (RARITIES.indexOf(rarity) + 1);
+  xpEl.textContent = '+' + xpAmount + ' XP';
+  catFullEl.textContent = challenge.category.charAt(0).toUpperCase() + challenge.category.slice(1);
+  rarFullEl.className = 'meta-value ' + rarity.className;
+  rarFullEl.textContent = rarity.label;
+  punishEl.textContent = challenge.punishment || PUNISHMENTS[Math.floor(Math.random() * PUNISHMENTS.length)];
+
+  // Show card
+  card.style.display = 'block';
+  card.offsetHeight; // reflow
+  card.classList.add('visible');
+  card.classList.add(GLOW_MAP[rarity.label] || 'glow-common');
+
+  // Typing effect
+  textEl.innerHTML = '';
+  if(typingTimeout) clearTimeout(typingTimeout);
+  typeText(textEl, challenge.text);
+
+  // Scroll into view
+  setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+}
+
+function typeText(el, text) {
+  let i = 0;
+  el.innerHTML = '<span class="cursor"></span>';
+  function type() {
+    if(i < text.length) {
+      el.innerHTML = text.substring(0, i + 1) + '<span class="cursor"></span>';
+      i++;
+      typingTimeout = setTimeout(type, 30 + Math.random() * 20);
+    } else {
+      el.innerHTML = text;
+    }
+  }
+  type();
+}
+
+// ===== SCREEN SHAKE =====
+function shakeScreen() {
+  document.body.style.animation = 'shake 0.4s ease';
+  setTimeout(() => document.body.style.animation = '', 400);
+}
+
+// ===== MARK COMPLETE =====
+function markComplete() {
+  if(!currentChallenge) return;
+  const xpGain = currentChallenge.xp || 200;
+  const rarMult = RARITIES.findIndex(r => r.label === currentChallenge.rarity) + 1;
+  const total = xpGain * rarMult;
+
+  playerState.completed++;
+  playerState.streak++;
+  addXP(total);
+  saveState();
+  updateUI();
+  showAchievement('✅', 'Challenge Complete! +' + total + ' XP gained!');
+
+  const card = document.getElementById('challenge-card');
+  card.style.filter = 'brightness(1.5)';
+  setTimeout(() => card.style.filter = '', 600);
+}
+
+// ===== XP / LEVELING =====
+function addXP(amount) {
+  playerState.xp += amount;
+  playerState.totalXp += amount;
+  while(playerState.xp >= playerState.xpNeeded) {
+    playerState.xp -= playerState.xpNeeded;
+    playerState.level++;
+    playerState.xpNeeded = Math.floor(100 * Math.pow(1.2, playerState.level - 1));
+    showAchievement('🎉', 'LEVEL UP! You are now Level ' + playerState.level + '!');
+  }
+}
+
+// ===== SHARE / COPY =====
+function shareChallenge() {
+  if(!currentChallenge) return;
+  const text = `🎮 Minecraft Challenge: ${currentChallenge.text}\n📊 Difficulty: ${currentChallenge.difficulty}\n💀 Fail: ${currentChallenge.punishment}`;
+  navigator.clipboard.writeText(text).catch(() => {});
+  showAchievement('📋', 'Challenge copied to clipboard!');
+}
+
+// ===== HISTORY =====
+function saveHistory(challenge, rarity) {
+  historyList.unshift({ ...challenge, rarity: rarity.label, timestamp: Date.now() });
+  if(historyList.length > 50) historyList.pop();
+  localStorage.setItem('mc_history', JSON.stringify(historyList));
+  renderHistory();
+}
+function loadHistory() {
+  try { historyList = JSON.parse(localStorage.getItem('mc_history')) || []; }
+  catch(e) { historyList = []; }
+  renderHistory();
+}
+function renderHistory() {
+  const grid = document.getElementById('history-grid');
+  if(!historyList.length) {
+    grid.innerHTML = '<div class="history-empty">No challenges generated yet.<br>Hit Generate to start!</div>';
+    return;
+  }
+  grid.innerHTML = historyList.map((c, i) => `
+    <div class="history-card" onclick="loadFromHistory(${i})">
+      <div class="card-category cat-${c.category}" style="font-size:6px;padding:3px 7px;display:inline-block;">${c.category.toUpperCase()}</div>
+      <div class="card-rarity rarity-${c.rarity.toLowerCase()}" style="font-size:6px;padding:3px 7px;display:inline-block;float:right;">${c.rarity}</div>
+      <div class="history-card-text">${c.text}</div>
+      <div class="history-meta">${new Date(c.timestamp).toLocaleDateString()} • ${c.difficulty}</div>
+    </div>
+  `).join('');
+}
+function loadFromHistory(i) {
+  const c = historyList[i];
+  const rarity = RARITIES.find(r => r.label === c.rarity) || RARITIES[0];
+  currentChallenge = c;
+  displayChallenge(c, rarity);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function clearHistory() {
+  if(!confirm('Clear all challenge history? This cannot be undone.')) return;
+  historyList = [];
+  localStorage.removeItem('mc_history');
+  renderHistory();
+}
+
+// ===== STATE PERSISTENCE =====
+function saveState() {
+  localStorage.setItem('mc_player', JSON.stringify(playerState));
+}
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem('mc_player'));
+    if(s) playerState = { ...playerState, ...s };
+  } catch(e) {}
+}
+
+function updateUI() {
+  const pct = Math.min(100, (playerState.xp / playerState.xpNeeded) * 100);
+  document.getElementById('xp-bar-fill').style.width = pct + '%';
+  document.getElementById('level-display').textContent = playerState.level;
+  document.getElementById('xp-display').textContent = playerState.xp;
+  document.getElementById('xp-max-display').textContent = playerState.xpNeeded;
+  document.getElementById('streak-display').textContent = playerState.streak;
+  document.getElementById('completed-display').textContent = playerState.completed;
+  document.getElementById('stat-level').textContent = playerState.level;
+  document.getElementById('stat-xp').textContent = playerState.totalXp;
+  document.getElementById('stat-streak').textContent = playerState.streak;
+  document.getElementById('stat-completed').textContent = playerState.completed;
+  document.getElementById('stat-generated').textContent = playerState.generated;
+  document.getElementById('stat-daily-streak').textContent = playerState.dailyStreak;
+}
+
+// ===== ACHIEVEMENT POPUP =====
+function showAchievement(icon, text) {
+  const popup = document.getElementById('achievement-popup');
+  document.getElementById('ach-icon').textContent = icon;
+  document.getElementById('ach-text').textContent = text;
+  popup.classList.add('show');
+  clearTimeout(popup._timer);
+  popup._timer = setTimeout(() => popup.classList.remove('show'), 3500);
+}
+
+// ===== DAILY CHALLENGE =====
+function initDaily() {
+  const today = new Date().toDateString();
+  const stored = localStorage.getItem('mc_daily');
+  let data = null;
+  try { data = JSON.parse(stored); } catch(e) {}
+
+  if(!data || data.date !== today) {
+    const challenge = ALL_CHALLENGES[Math.floor(Math.random() * ALL_CHALLENGES.length)];
+    data = { date: today, challenge, completed: false };
+    localStorage.setItem('mc_daily', JSON.stringify(data));
+  }
+
+  dailyCompleted = data.completed;
+  document.getElementById('daily-challenge-text').textContent = data.challenge.text;
+  const btn = document.getElementById('daily-complete-btn');
+  const status = document.getElementById('daily-status');
+  if(dailyCompleted) {
+    btn.disabled = true;
+    btn.textContent = '✅ DAILY COMPLETED!';
+    status.textContent = 'Completed!';
+    status.style.color = 'var(--mc-xp)';
+  }
+  updateDailyTimer();
+}
+function completeDaily() {
+  const today = new Date().toDateString();
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem('mc_daily')); } catch(e) {}
+  if(data) { data.completed = true; localStorage.setItem('mc_daily', JSON.stringify(data)); }
+  dailyCompleted = true;
+  playerState.dailyStreak++;
+  addXP(500);
+  saveState();
+  updateUI();
+  const btn = document.getElementById('daily-complete-btn');
+  btn.disabled = true;
+  btn.textContent = '✅ DAILY COMPLETED!';
+  document.getElementById('daily-status').textContent = 'Completed!';
+  showAchievement('📅', 'Daily Challenge Complete! +500 XP!');
+}
+function updateDailyTimer() {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setDate(midnight.getDate() + 1);
+  midnight.setHours(0,0,0,0);
+  const diff = midnight - now;
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  document.getElementById('daily-countdown').textContent =
+    String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  setTimeout(updateDailyTimer, 1000);
+}
+
+// ===== WHEEL =====
+function drawWheel() {
+  const canvas = document.getElementById('challenge-wheel');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const cx = W/2, cy = H/2, r = W/2 - 8;
+  const seg = (Math.PI * 2) / WHEEL_LABELS.length;
+
+  ctx.clearRect(0,0,W,H);
+
+  WHEEL_LABELS.forEach((label, i) => {
+    const start = i * seg;
+    const end = start + seg;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, end);
+    ctx.closePath();
+    ctx.fillStyle = WHEEL_COLORS[i];
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Label
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(start + seg/2);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${W < 300 ? 9 : 11}px 'Press Start 2P', monospace`;
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 4;
+    ctx.fillText(label, r - 10, 5);
+    ctx.restore();
+  });
+
+  // Center circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, 20, 0, Math.PI*2);
+  ctx.fillStyle = '#111';
+  ctx.fill();
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+function spinWheel() {
+  if(isSpinning) return;
+  isSpinning = true;
+  document.getElementById('spin-btn').disabled = true;
+  document.getElementById('wheel-result').textContent = '🎰 Spinning...';
+
+  const extra = 360 * (5 + Math.floor(Math.random()*6));
+  const rand = Math.random() * 360;
+  const total = extra + rand;
+  wheelAngle += total;
+
+  const canvas = document.getElementById('challenge-wheel');
+  canvas.style.transform = `rotate(${wheelAngle}deg)`;
+
+  setTimeout(() => {
+    isSpinning = false;
+    document.getElementById('spin-btn').disabled = false;
+    const norm = ((wheelAngle % 360) + 360) % 360;
+    const seg = 360 / WHEEL_LABELS.length;
+    const idx = Math.floor(((360 - norm) % 360) / seg) % WHEEL_LABELS.length;
+    const chosen = WHEEL_LABELS[idx];
+    document.getElementById('wheel-result').textContent = `🎯 Category: ${chosen.toUpperCase()}!`;
+    showAchievement('🎡', 'Wheel landed on: ' + chosen + '!');
+    setTimeout(() => generateChallenge(chosen), 800);
+  }, 4200);
+}
+
+// ===== SCROLL TO =====
+function scrollTo(selector) {
+  const el = document.querySelector(selector);
+  if(el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ===== FULLSCREEN =====
+function toggleFullscreen() {
+  if(!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(()=>{});
+    document.getElementById('fs-btn').textContent = '⛶ Exit Fullscreen';
+  } else {
+    document.exitFullscreen();
+    document.getElementById('fs-btn').textContent = '⛶ Fullscreen';
+  }
+}
+
+// ===== MUSIC TOGGLE (synthesized ambient) =====
+function toggleMusic() {
+  const btn = document.getElementById('music-btn');
+  if(!musicCtx) {
+    musicCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if(musicPlaying) {
+    musicPlaying = false;
+    btn.textContent = '🔇 Music';
+    if(musicCtx) musicCtx.suspend();
+  } else {
+    musicPlaying = true;
+    btn.textContent = '🔊 Music';
+    musicCtx.resume();
+    playAmbient();
+  }
+}
+
+function playAmbient() {
+  if(!musicPlaying || !musicCtx) return;
+  const notes = [130.81, 146.83, 164.81, 174.61, 196, 220, 246.94];
+  const note = notes[Math.floor(Math.random() * notes.length)];
+  const osc = musicCtx.createOscillator();
+  const gain = musicCtx.createGain();
+  osc.connect(gain);
+  gain.connect(musicCtx.destination);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(note, musicCtx.currentTime);
+  gain.gain.setValueAtTime(0, musicCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.04, musicCtx.currentTime + 0.5);
+  gain.gain.linearRampToValueAtTime(0, musicCtx.currentTime + 3);
+  osc.start();
+  osc.stop(musicCtx.currentTime + 3.5);
+  const next = 1500 + Math.random() * 3000;
+  setTimeout(() => { if(musicPlaying) playAmbient(); }, next);
+}
+
+// ===== CLICK PARTICLES =====
+document.addEventListener('click', (e) => {
+  if(e.target.closest('.btn-generate, .mc-btn, .btn-spin, .mc-btn-sm')) {
+    spawnBlockParticles(e.clientX, e.clientY);
+  }
+});
+
+// ===== INIT =====
+window.addEventListener('DOMContentLoaded', () => {
+  runLoading();
+  initParticles();
+  loadState();
+  loadHistory();
+  initDaily();
+  drawWheel();
+  updateUI();
+
+  // Splash cycling
+  cycleSplash();
+  setInterval(cycleSplash, 3000);
+
+  // Floating splashes
+  spawnFloatingSplash();
+  setInterval(spawnFloatingSplash, 7000);
+
+  // Welcome achievement
+  setTimeout(() => showAchievement('⚔', 'Welcome! Generate your first challenge!'), 2000);
+});
+</script>
+</body>
+</html>
+
+<script>
+// ===================================================
+// JSONBIN + LEADERBOARD + ADMIN PANEL MODULE
+// ===================================================
+
+// ===== CONFIG — keep keys in one place =====
+const JSONBIN_CONFIG = {
+  BIN_ID:    '6a1be05821f9ee59d2a040f4',
+  API_KEY:   '$2a$10$Z5sLwWneIiN8cNnJCVGuzu0Wd49Ly1vDtsO6zivXelF6ej1ChF31m',
+  BASE_URL:  'https://api.jsonbin.io/v3/b',
+  POLL_INTERVAL_MS: 15000,              // Auto-refresh every 15 seconds
+};
+
+const ADMIN_CONFIG = {
+  PASSWORD:        'h1a2c3k4',
+  DAILY_OP_LIMIT:  5,
+  LIMIT_KEY:       'mc_admin_ops',
+  SESSION_KEY:     'mc_admin_session',
+};
+
+const RANK_TIERS = ['Dirt','Stone','Iron','Diamond','Netherite','Ender','Warden'];
+const RANK_COLORS = {
+  Dirt:       '#866043',
+  Stone:      '#9e9e9e',
+  Iron:       '#c8c8c8',
+  Diamond:    '#4af0f0',
+  Netherite:  '#8b6b8b',
+  Ender:      '#7700ff',
+  Warden:     '#00ff88',
+};
+
+// ===== STATE =====
+let lbCreators = [];
+let lbSortKey  = 'xp';
+let adminSortKey = 'id';
+let adminSortDir = 1;
+let adminLoggedIn = false;
+let editingCreatorId = null; // null = adding new
+let adminFilterText = '';
+let lbPollTimer = null;
+
+// ===== DAILY OP LIMIT =====
+function getOpsState() {
+  try {
+    const raw = localStorage.getItem(ADMIN_CONFIG.LIMIT_KEY);
+    const data = raw ? JSON.parse(raw) : null;
+    const today = new Date().toDateString();
+    if (!data || data.date !== today) {
+      return { date: today, count: 0, resetAt: new Date().setHours(24,0,0,0) };
+    }
+    return data;
+  } catch(e) {
+    return { date: new Date().toDateString(), count: 0, resetAt: new Date().setHours(24,0,0,0) };
+  }
+}
+
+function saveOpsState(state) {
+  localStorage.setItem(ADMIN_CONFIG.LIMIT_KEY, JSON.stringify(state));
+}
+
+function getOpsRemaining() {
+  const s = getOpsState();
+  return Math.max(0, ADMIN_CONFIG.DAILY_OP_LIMIT - s.count);
+}
+
+function consumeOp() {
+  const s = getOpsState();
+  s.count++;
+  saveOpsState(s);
+  updateLimitUI();
+  return s.count <= ADMIN_CONFIG.DAILY_OP_LIMIT;
+}
+
+function updateLimitUI() {
+  const s = getOpsState();
+  const used = s.count;
+  const max = ADMIN_CONFIG.DAILY_OP_LIMIT;
+  const pct = Math.min(100, (used / max) * 100);
+  const fill = document.getElementById('limit-bar-fill');
+  const disp = document.getElementById('limit-count-display');
+  const reset = document.getElementById('limit-reset-time');
+  if (!fill) return;
+  fill.style.width = pct + '%';
+  fill.classList.toggle('maxed', used >= max);
+  disp.textContent = used + '/' + max;
+  // Reset time
+  const ms = s.resetAt - Date.now();
+  if (ms > 0) {
+    const h = Math.floor(ms/3600000), m = Math.floor((ms%3600000)/60000);
+    reset.textContent = '(resets in ' + h + 'h ' + m + 'm)';
+  }
+  // Also update stats
+  const opEl = document.getElementById('admin-stat-ops');
+  if (opEl) opEl.textContent = used;
+}
+
+// ===== JSONBIN API CALLS =====
+async function fetchLeaderboard() {
+  if (JSONBIN_CONFIG.BIN_ID === 'YOUR_BIN_ID_HERE') {
+    return getSampleCreators();
+  }
+  const url = `${JSONBIN_CONFIG.BASE_URL}/${JSONBIN_CONFIG.BIN_ID}/latest`;
+  const res = await fetch(url, {
+    headers: {
+      'X-Master-Key': JSONBIN_CONFIG.API_KEY,
+      'X-Bin-Meta':   'false',
+    }
+  });
+  if (!res.ok) throw new Error('Fetch failed: ' + res.status);
+  const data = await res.json();
+  return data.creators || [];
+}
+
+async function pushLeaderboard(creators) {
+  if (JSONBIN_CONFIG.BIN_ID === 'YOUR_BIN_ID_HERE') {
+    // Demo mode — save to localStorage
+    localStorage.setItem('mc_lb_demo', JSON.stringify({ creators }));
+    return;
+  }
+  const url = `${JSONBIN_CONFIG.BASE_URL}/${JSONBIN_CONFIG.BIN_ID}`;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type':  'application/json',
+      'X-Master-Key':  JSONBIN_CONFIG.API_KEY,
+    },
+    body: JSON.stringify({ creators })
+  });
+  if (!res.ok) throw new Error('Push failed: ' + res.status);
+}
+
+// ===== SAMPLE/DEMO DATA (used when no Bin ID set) =====
+function getSampleCreators() {
+  // Check demo localStorage first
+  const demo = localStorage.getItem('mc_lb_demo');
+  if (demo) {
+    try { return JSON.parse(demo).creators; } catch(e) {}
+  }
+  return [
+    { id: 1, name: 'DragonSlayer99', youtube: 'https://youtube.com', instagram: '', xp: 9800, level: 48, rank: 'Warden',
+      completedChallenges: 184, streak: 32, badges: ['Hardcore King','Warden Slayer','1M Views'], profileImage: '' },
+    { id: 2, name: 'CreeperQueen', youtube: 'https://youtube.com', instagram: 'https://instagram.com', xp: 7200, level: 36, rank: 'Ender',
+      completedChallenges: 121, streak: 18, badges: ['Builder Elite','PvP Master'], profileImage: '' },
+    { id: 3, name: 'NetherWalker', youtube: '', instagram: 'https://instagram.com', xp: 5500, level: 28, rank: 'Netherite',
+      completedChallenges: 94, streak: 9, badges: ['Nether Survivor'], profileImage: '' },
+    { id: 4, name: 'DiamondDigger', youtube: 'https://youtube.com', instagram: '', xp: 3200, level: 16, rank: 'Diamond',
+      completedChallenges: 55, streak: 5, badges: ['Miner Pro'], profileImage: '' },
+    { id: 5, name: 'IronGolemFan', youtube: '', instagram: '', xp: 1100, level: 8, rank: 'Iron',
+      completedChallenges: 22, streak: 2, badges: [], profileImage: '' },
+  ];
+}
+
+function nextCreatorId(creators) {
+  if (!creators.length) return 1;
+  return Math.max(...creators.map(c => c.id || 0)) + 1;
+}
+
+// ===== LEADERBOARD RENDER =====
+async function loadLeaderboard(silent = false) {
+  const grid = document.getElementById('lb-grid');
+  if (!silent) {
+    grid.innerHTML = '<div class="lb-loading"><div class="lb-loading-spinner"></div>Loading creator data...</div>';
+  }
+  try {
+    lbCreators = await fetchLeaderboard();
+    renderLeaderboard();
+    const upd = document.getElementById('lb-last-update');
+    if (upd) upd.textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+  } catch(err) {
+    grid.innerHTML = '<div class="lb-empty">⚠ Could not load leaderboard.<br><small style="color:#555">Set your JSONBin credentials or check your connection.</small></div>';
+    console.warn('Leaderboard load error:', err);
+  }
+}
+
+function renderLeaderboard() {
+  const grid = document.getElementById('lb-grid');
+  if (!grid) return;
+  const sorted = [...lbCreators].sort((a,b) => (b[lbSortKey]||0) - (a[lbSortKey]||0));
+  if (!sorted.length) {
+    grid.innerHTML = '<div class="lb-empty">No creators yet.<br>Admin can add creators in the command panel.</div>';
+    return;
+  }
+  grid.innerHTML = '';
+  sorted.forEach((creator, idx) => {
+    const rank = idx + 1;
+    const card = buildCreatorCard(creator, rank);
+    grid.appendChild(card);
+  });
+}
+
+function buildCreatorCard(creator, rankNum) {
+  const card = document.createElement('div');
+  card.className = 'creator-card' + (rankNum === 1 ? ' rank-1' : rankNum === 2 ? ' rank-2' : rankNum === 3 ? ' rank-3' : '');
+
+  // Top-3 particles
+  if (rankNum <= 3) {
+    const part = document.createElement('div');
+    part.className = 'card-particles';
+    const color = rankNum === 1 ? '#ffaa00' : rankNum === 2 ? '#c0c0c0' : '#cd7f32';
+    for (let i = 0; i < 6; i++) {
+      const p = document.createElement('div');
+      p.className = 'card-particle';
+      p.style.cssText = `
+        left:${10 + Math.random()*80}%;
+        background:${color};
+        animation-duration:${2+Math.random()*3}s;
+        animation-delay:${Math.random()*2}s;
+      `;
+      part.appendChild(p);
+    }
+    card.appendChild(part);
+  }
+
+  // Rank number
+  const rankNum_el = document.createElement('div');
+  rankNum_el.className = 'creator-rank-num' + (rankNum===1?' top1':rankNum===2?' top2':rankNum===3?' top3':'');
+  rankNum_el.textContent = rankNum;
+  card.appendChild(rankNum_el);
+
+  // Avatar
+  const avatarWrap = document.createElement('div');
+  avatarWrap.className = 'creator-avatar-wrap';
+  const avatarDiv = document.createElement('div');
+  avatarDiv.className = 'creator-avatar';
+  if (creator.profileImage) {
+    const img = document.createElement('img');
+    img.src = creator.profileImage;
+    img.alt = creator.name;
+    img.onerror = () => { avatarDiv.innerHTML = '🎮'; };
+    avatarDiv.appendChild(img);
+  } else {
+    avatarDiv.textContent = creator.name ? creator.name[0].toUpperCase() : '🎮';
+  }
+  avatarWrap.appendChild(avatarDiv);
+  // Online indicator (all show as online for viewer effect)
+  const dot = document.createElement('div');
+  dot.className = 'online-dot';
+  avatarWrap.appendChild(dot);
+  card.appendChild(avatarWrap);
+
+  // Info
+  const info = document.createElement('div');
+  info.className = 'creator-info';
+
+  const nameRow = document.createElement('div');
+  nameRow.className = 'creator-name-row';
+
+  if (rankNum === 1) {
+    const crown = document.createElement('span');
+    crown.className = 'crown-icon';
+    crown.textContent = '👑';
+    nameRow.appendChild(crown);
+  }
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'creator-name';
+  nameEl.textContent = creator.name;
+  nameRow.appendChild(nameEl);
+
+  const rankBadge = document.createElement('span');
+  rankBadge.className = 'rank-badge rank-' + (creator.rank || 'Dirt');
+  rankBadge.textContent = creator.rank || 'Dirt';
+  nameRow.appendChild(rankBadge);
+  info.appendChild(nameRow);
+
+  const statsRow = document.createElement('div');
+  statsRow.className = 'creator-stats-row';
+  statsRow.innerHTML = `
+    <span class="xp-val">⚡ ${(creator.xp||0).toLocaleString()} XP</span>
+    <span>🏅 Lvl ${creator.level||1}</span>
+    <span>✅ ${creator.completedChallenges||0} done</span>
+    <span class="streak-val">🔥 ${creator.streak||0} streak</span>
+  `;
+  info.appendChild(statsRow);
+
+  if (creator.badges && creator.badges.length) {
+    const badgesRow = document.createElement('div');
+    badgesRow.className = 'creator-badges';
+    creator.badges.slice(0,4).forEach(b => {
+      const pill = document.createElement('span');
+      pill.className = 'badge-pill';
+      pill.textContent = b;
+      badgesRow.appendChild(pill);
+    });
+    info.appendChild(badgesRow);
+  }
+  card.appendChild(info);
+
+  // Social links
+  const links = document.createElement('div');
+  links.className = 'creator-links';
+  if (creator.youtube) {
+    const yt = document.createElement('button');
+    yt.className = 'social-btn yt-btn';
+    yt.textContent = '▶ YouTube';
+    yt.onclick = (e) => { e.stopPropagation(); window.open(creator.youtube, '_blank'); };
+    links.appendChild(yt);
+  }
+  if (creator.instagram) {
+    const ig = document.createElement('button');
+    ig.className = 'social-btn ig-btn';
+    ig.textContent = '📸 Instagram';
+    ig.onclick = (e) => { e.stopPropagation(); window.open(creator.instagram, '_blank'); };
+    links.appendChild(ig);
+  }
+  card.appendChild(links);
+
+  return card;
+}
+
+function setLbSort(key, btn) {
+  lbSortKey = key;
+  document.querySelectorAll('.lb-sort-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderLeaderboard();
+}
+
+// ===== LEADERBOARD AUTO-POLL =====
+function startLbPolling() {
+  if (lbPollTimer) clearInterval(lbPollTimer);
+  lbPollTimer = setInterval(() => loadLeaderboard(true), JSONBIN_CONFIG.POLL_INTERVAL_MS);
+}
+
+// ===== ADMIN LOGIN / LOGOUT =====
+function openAdmin() {
+  const overlay = document.getElementById('admin-overlay');
+  overlay.classList.add('visible');
+  // Check session
+  const sess = localStorage.getItem(ADMIN_CONFIG.SESSION_KEY);
+  if (sess === 'active') {
+    showAdminDashboard();
+  } else {
+    document.getElementById('admin-login').style.display = 'flex';
+    document.getElementById('admin-dashboard').classList.remove('visible');
+  }
+}
+
+function closeAdmin() {
+  document.getElementById('admin-overlay').classList.remove('visible');
+}
+
+function adminLogin() {
+  const ops = getOpsState();
+  // Lock login attempts via limit (shared pool)
+  const input = document.getElementById('admin-pw-input');
+  const err = document.getElementById('admin-error');
+  const pw = input ? input.value : '';
+
+  if (pw === ADMIN_CONFIG.PASSWORD) {
+    localStorage.setItem(ADMIN_CONFIG.SESSION_KEY, 'active');
+    adminLoggedIn = true;
+    err.textContent = '';
+    showAdminDashboard();
+  } else {
+    input.classList.add('error');
+    setTimeout(() => input.classList.remove('error'), 500);
+    err.textContent = '⛔ Wrong password! Access denied.';
+    input.value = '';
+  }
+}
+
+function adminLogout() {
+  localStorage.removeItem(ADMIN_CONFIG.SESSION_KEY);
+  adminLoggedIn = false;
+  document.getElementById('admin-dashboard').classList.remove('visible');
+  document.getElementById('admin-login').style.display = 'flex';
+  document.getElementById('admin-error').textContent = '';
+}
+
+function showAdminDashboard() {
+  adminLoggedIn = true;
+  document.getElementById('admin-login').style.display = 'none';
+  document.getElementById('admin-dashboard').classList.add('visible');
+  updateLimitUI();
+  adminRefresh();
+}
+
+// ===== ADMIN DATA OPERATIONS =====
+async function adminRefresh() {
+  renderAdminLoading();
+  try {
+    lbCreators = await fetchLeaderboard();
+    renderAdminTable();
+    updateAdminStats();
+    showToast('✅ Synced with JSONBin!');
+  } catch(e) {
+    showToast('⚠ Sync failed: ' + e.message, true);
+  }
+}
+
+function renderAdminLoading() {
+  const tbody = document.getElementById('admin-table-body');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#444;padding:30px;font-family:var(--vt-font);font-size:18px;">Loading...</td></tr>';
+}
+
+function updateAdminStats() {
+  const total = lbCreators.length;
+  const totalXp = lbCreators.reduce((s,c) => s+(c.xp||0), 0);
+  const totalCh = lbCreators.reduce((s,c) => s+(c.completedChallenges||0), 0);
+  const ops = getOpsState().count;
+  setEl('admin-stat-creators', total);
+  setEl('admin-stat-totalxp', totalXp.toLocaleString());
+  setEl('admin-stat-challenges', totalCh);
+  setEl('admin-stat-ops', ops);
+}
+
+function setEl(id, val) { const el=document.getElementById(id); if(el) el.textContent=val; }
+
+function filterAdminTable() {
+  adminFilterText = (document.getElementById('admin-search')?.value||'').toLowerCase();
+  renderAdminTable();
+}
+
+function setAdminSort(key, btn) {
+  if (adminSortKey === key) adminSortDir *= -1;
+  else { adminSortKey = key; adminSortDir = 1; }
+  document.querySelectorAll('.admin-sort-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderAdminTable();
+}
+
+function renderAdminTable() {
+  const tbody = document.getElementById('admin-table-body');
+  if (!tbody) return;
+  let list = [...lbCreators];
+  // Filter
+  if (adminFilterText) {
+    list = list.filter(c => (c.name||'').toLowerCase().includes(adminFilterText));
+  }
+  // Sort
+  list.sort((a,b) => {
+    const av = a[adminSortKey]??'', bv = b[adminSortKey]??'';
+    if (typeof av === 'number') return (av - bv) * adminSortDir;
+    return String(av).localeCompare(String(bv)) * adminSortDir;
+  });
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#555;padding:30px;font-family:var(--vt-font);font-size:18px;">No creators found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = '';
+  list.forEach(creator => {
+    const tr = document.createElement('tr');
+    const avatarHtml = creator.profileImage
+      ? `<img class="table-avatar" src="${escHtml(creator.profileImage)}" alt="" onerror="this.style.display='none'">`
+      : `<div class="table-avatar">${escHtml((creator.name||'?')[0].toUpperCase())}</div>`;
+    const badgeStr = (creator.badges||[]).slice(0,2).join(', ') + (creator.badges&&creator.badges.length>2?' ...':'');
+    const rankColor = RANK_COLORS[creator.rank] || '#888';
+
+    tr.innerHTML = `
+      <td>${avatarHtml}</td>
+      <td><span class="table-name">${escHtml(creator.name||'')}</span></td>
+      <td><span class="table-rank" style="color:${rankColor};border-color:${rankColor}">${escHtml(creator.rank||'Dirt')}</span></td>
+      <td style="color:var(--mc-xp)">${(creator.xp||0).toLocaleString()}</td>
+      <td>${creator.level||1}</td>
+      <td>${creator.completedChallenges||0}</td>
+      <td style="color:#ff6600">${creator.streak||0}</td>
+      <td style="color:#888;font-size:13px">${escHtml(badgeStr)}</td>
+      <td>
+        ${creator.youtube?`<a href="${escHtml(creator.youtube)}" target="_blank" style="color:#ff4444;font-size:12px">▶ YT</a>`:'—'}
+        ${creator.instagram?` | <a href="${escHtml(creator.instagram)}" target="_blank" style="color:#c13584;font-size:12px">IG</a>`:''}
+      </td>
+      <td>
+        <div class="table-actions">
+          <button class="tbl-btn tbl-edit" onclick="openEditModal(${creator.id})">✏ Edit</button>
+          <button class="tbl-btn tbl-delete" onclick="deleteCreator(${creator.id})">🗑 Del</button>
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ===== ADD / EDIT MODAL =====
+function openAddModal() {
+  editingCreatorId = null;
+  document.getElementById('modal-title').textContent = '➕ Add New Creator';
+  document.getElementById('modal-save-btn').textContent = '➕ Add Creator';
+  clearModalFields();
+  document.getElementById('modal-error').textContent = '';
+  document.getElementById('edit-modal').classList.add('open');
+}
+
+function openEditModal(id) {
+  const creator = lbCreators.find(c => c.id === id);
+  if (!creator) return;
+  editingCreatorId = id;
+  document.getElementById('modal-title').textContent = '✏ Edit Creator: ' + creator.name;
+  document.getElementById('modal-save-btn').textContent = '💾 Save Changes';
+  document.getElementById('modal-creator-id').value = id;
+  document.getElementById('modal-name').value = creator.name || '';
+  document.getElementById('modal-img').value = creator.profileImage || '';
+  document.getElementById('modal-yt').value = creator.youtube || '';
+  document.getElementById('modal-ig').value = creator.instagram || '';
+  document.getElementById('modal-xp').value = creator.xp || 0;
+  document.getElementById('modal-level').value = creator.level || 1;
+  document.getElementById('modal-rank').value = creator.rank || 'Dirt';
+  document.getElementById('modal-challenges').value = creator.completedChallenges || 0;
+  document.getElementById('modal-streak').value = creator.streak || 0;
+  document.getElementById('modal-badges').value = (creator.badges||[]).join(', ');
+  document.getElementById('modal-error').textContent = '';
+  updateModalAvatarPreview();
+  document.getElementById('edit-modal').classList.add('open');
+}
+
+function clearModalFields() {
+  ['modal-name','modal-img','modal-yt','modal-ig','modal-badges'].forEach(id => {
+    const el = document.getElementById(id); if(el) el.value = '';
+  });
+  const xp = document.getElementById('modal-xp'); if(xp) xp.value = 0;
+  const lv = document.getElementById('modal-level'); if(lv) lv.value = 1;
+  const rk = document.getElementById('modal-rank'); if(rk) rk.value = 'Dirt';
+  const ch = document.getElementById('modal-challenges'); if(ch) ch.value = 0;
+  const st = document.getElementById('modal-streak'); if(st) st.value = 0;
+  const prev = document.getElementById('modal-avatar-preview'); if(prev) prev.innerHTML = '🎮';
+}
+
+function updateModalAvatarPreview() {
+  const url = document.getElementById('modal-img')?.value || '';
+  const prev = document.getElementById('modal-avatar-preview');
+  if (!prev) return;
+  if (url) {
+    prev.innerHTML = `<img src="${escHtml(url)}" onerror="this.parentElement.innerHTML='🎮'" style="width:100%;height:100%;object-fit:cover;border-radius:3px">`;
+  } else {
+    const name = document.getElementById('modal-name')?.value || '?';
+    prev.innerHTML = name[0]?.toUpperCase() || '🎮';
+  }
+}
+
+function closeModal() {
+  document.getElementById('edit-modal').classList.remove('open');
+  editingCreatorId = null;
+}
+
+async function saveCreator() {
+  // Check limit
+  const remaining = getOpsRemaining();
+  const errEl = document.getElementById('modal-error');
+  if (remaining <= 0) {
+    errEl.textContent = '⛔ Daily operation limit reached! (5/5). Try again tomorrow.';
+    return;
+  }
+
+  const name = document.getElementById('modal-name')?.value?.trim();
+  if (!name) { errEl.textContent = '⚠ Name is required!'; return; }
+  errEl.textContent = '';
+
+  const creatorData = {
+    name,
+    profileImage:        document.getElementById('modal-img')?.value?.trim() || '',
+    youtube:             document.getElementById('modal-yt')?.value?.trim() || '',
+    instagram:           document.getElementById('modal-ig')?.value?.trim() || '',
+    xp:                  parseInt(document.getElementById('modal-xp')?.value) || 0,
+    level:               parseInt(document.getElementById('modal-level')?.value) || 1,
+    rank:                document.getElementById('modal-rank')?.value || 'Dirt',
+    completedChallenges: parseInt(document.getElementById('modal-challenges')?.value) || 0,
+    streak:              parseInt(document.getElementById('modal-streak')?.value) || 0,
+    badges:              (document.getElementById('modal-badges')?.value||'').split(',').map(b=>b.trim()).filter(Boolean),
+  };
+
+  const btn = document.getElementById('modal-save-btn');
+  btn.textContent = '⏳ Saving...';
+  btn.disabled = true;
+
+  try {
+    let updatedCreators;
+    if (editingCreatorId === null) {
+      // Add new
+      creatorData.id = nextCreatorId(lbCreators);
+      updatedCreators = [...lbCreators, creatorData];
+    } else {
+      // Edit existing
+      updatedCreators = lbCreators.map(c => c.id === editingCreatorId ? { ...c, ...creatorData, id: c.id } : c);
+    }
+
+    await pushLeaderboard(updatedCreators);
+    consumeOp();
+    lbCreators = updatedCreators;
+    closeModal();
+    renderAdminTable();
+    updateAdminStats();
+    renderLeaderboard();
+    showToast(editingCreatorId ? '✅ Creator updated!' : '✅ Creator added!');
+    updateLimitUI();
+  } catch(e) {
+    errEl.textContent = '⚠ Save failed: ' + e.message;
+  } finally {
+    btn.textContent = editingCreatorId ? '💾 Save Changes' : '➕ Add Creator';
+    btn.disabled = false;
+  }
+}
+
+async function deleteCreator(id) {
+  const creator = lbCreators.find(c => c.id === id);
+  if (!creator) return;
+  if (!confirm(`Delete "${creator.name}"? This cannot be undone.`)) return;
+
+  const remaining = getOpsRemaining();
+  if (remaining <= 0) {
+    showToast('⛔ Daily operation limit reached! (5/5)', true);
+    return;
+  }
+
+  try {
+    const updatedCreators = lbCreators.filter(c => c.id !== id);
+    await pushLeaderboard(updatedCreators);
+    consumeOp();
+    lbCreators = updatedCreators;
+    renderAdminTable();
+    updateAdminStats();
+    renderLeaderboard();
+    showToast('🗑 Creator deleted!');
+    updateLimitUI();
+  } catch(e) {
+    showToast('⚠ Delete failed: ' + e.message, true);
+  }
+}
+
+// ===== TOAST =====
+function showToast(msg, isError = false) {
+  const toast = document.getElementById('admin-toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.className = isError ? 'error' : '';
+  // Force reflow
+  void toast.offsetWidth;
+  toast.classList.add('show');
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => toast.classList.remove('show'), 2800);
+}
+
+// ===== HELPERS =====
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ===== CLOSE MODAL ON BACKDROP =====
+document.getElementById('edit-modal')?.addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// ===== INIT LEADERBOARD ON LOAD =====
+// Patch the existing window.addEventListener('DOMContentLoaded') to also call loadLeaderboard
+const _origLoad = window.onDOMContentLoaded;
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    loadLeaderboard();
+    startLbPolling();
+  }, 2400); // Wait for loading screen
+});
+</script>
